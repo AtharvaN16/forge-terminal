@@ -29,6 +29,8 @@ export function candidateFor(source: SourceInfo): FormatId | undefined {
 export interface Suggestion {
   target: FormatId
   bytes: number
+  /** The quality `bytes` was measured at: taking the offer must encode at it too. */
+  quality: number
   /** Fraction smaller than the result it is compared against, 0-1. */
   saving: number
 }
@@ -63,5 +65,5 @@ export async function suggestFormat(args: {
   const saving = (args.resultBytes - bytes) / args.resultBytes
   if (saving < WORTH_SAYING) return undefined
 
-  return { target, bytes, saving }
+  return { target, bytes, quality: args.quality, saving }
 }

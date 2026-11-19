@@ -2416,6 +2416,7 @@ export function App({
    * closed over has been reset out from under it.
    */
   const startNewSession = () => {
+    presets.reset()
     installAbort.current?.abort()
     installAbort.current = undefined
     setStage(clearStage())
@@ -2639,6 +2640,7 @@ export function App({
       // the file now (video spec §2 — two jobs are two runs).
       if (input === 'c' && !suggestion && compressNext && lastResult?.job.outputs[0]) {
         pressDone('c')
+        presets.reset()
         recordDone()
         probe(lastResult.job.outputs[0]).then((info) => {
           setMode('compress')
@@ -2652,10 +2654,12 @@ export function App({
       // Acts on the measured suggestion: re-enters convert with that target
       // already chosen, so the offer is one keystroke from being taken.
       if (input === 'c' && suggestion && lastResult) {
+        presets.reset()
         recordDone()
         setSuggestion(undefined)
         setMode('convert')
-        const next = { target: suggestion.target }
+        // At the quality the offer's size was measured at, or it says one size and makes another.
+        const next = { target: suggestion.target, quality: suggestion.quality }
         setValues(next)
         setStage(addToStage(emptyStage(), [lastResult.job.sources[0]], []))
         openSaveAs({ values: next, source: lastResult.job.sources[0], action: convertAction })
