@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { parseArgs } from '../../src/cli/args.js'
 import { execute } from '../../src/cli/execute.js'
 import { savePreferences } from '../../src/config/preferences.js'
-import { type ForgeError, isForgeError } from '../../src/core/errors.js'
+import { type ForgeError, isForgeError, renderError } from '../../src/core/errors.js'
 import type { Preset } from '../../src/core/preset.js'
 import { makeTempDir } from '../helpers/fixtures.js'
 
@@ -46,6 +46,10 @@ describe('--preset', () => {
     const e = refusalOf(['photo.png', '--preset', 'blog', '--to', 'jpeg'])
     expect(e?.code).toBe('invalid-arguments')
     expect(e?.message).toContain('--preset')
+    expect(e?.detail).toBe('--preset sets these options. Drop --to.')
+    expect(
+      refusalOf(['photo.png', '--preset', 'blog', '--background', 'red', '--dpi', '300'])?.detail,
+    ).toBe('--preset sets these options. Drop --background and --dpi.')
   })
 
   it('refuses every flag it would otherwise ignore, by name', () => {
@@ -89,7 +93,16 @@ describe('--preset', () => {
   it('refuses no files, as every other command does', () => {
     const e = refusalOf(['--preset', 'blog'])
     expect(e?.code).toBe('invalid-arguments')
-    expect(e?.detail).toBe('No files given.')
+    expect(e).toMatchObject({
+      title: 'No files given',
+      detail: '',
+      hint: 'Pass a file, for example: forge photo.jpg --preset blog',
+    })
+    expect(renderError(e as ForgeError)).toEqual([
+      '✕ No files given',
+      '',
+      '  Pass a file, for example: forge photo.jpg --preset blog',
+    ])
   })
 
   it('runs the saved preset beside the source when it saves to the same location', async () => {

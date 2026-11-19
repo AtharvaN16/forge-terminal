@@ -108,7 +108,7 @@ export class ForgeError extends Error {
 
   constructor(init: ForgeErrorInit) {
     super(
-      `${init.title}: ${init.detail}`,
+      init.detail === '' ? init.title : `${init.title}: ${init.detail}`,
       init.cause === undefined ? undefined : { cause: init.cause },
     )
     this.name = 'ForgeError'
@@ -504,7 +504,7 @@ export function unsupportedTarget(
 ): ForgeError {
   return new ForgeError({
     code: 'unsupported-target',
-    title: `Can't convert ${displayName(source.path)} to ${requested}`,
+    title: `Cannot convert ${displayName(source.path)} to ${requested}`,
     detail: `${displayName(source.path)} is ${withArticle(FORMATS[source.format].label)} ${kindWord(source)}.`,
     hint: `Available: ${available.join(', ')}`,
   })
@@ -694,7 +694,7 @@ export function classifyWriteError(path: string, cause: unknown): unknown {
   if (isForgeError(cause)) return cause
   const code = (cause as NodeJS.ErrnoException | null)?.code
   if (code !== undefined && PERMISSION_CODES.has(code)) return outputPermissionDenied(path, cause)
-  if (code === 'ENOSPC' || code === 'EDQUOT') return diskFull(path, cause)
+  if (code === 'ENOSPC' || code === 'EDQUOT') return diskFull(path, cause, path)
   if (code === 'ENAMETOOLONG') return nameTooLong(path, cause)
   return cause
 }
@@ -759,11 +759,16 @@ export function invalidArguments(detail: string, hint?: string): ForgeError {
   return new ForgeError({ code: 'invalid-arguments', title: 'Invalid arguments', detail, hint })
 }
 
+/** A command that needs files, given none: the title says it all, so there is no detail. */
+export function noFilesGiven(hint: string): ForgeError {
+  return new ForgeError({ code: 'invalid-arguments', title: 'No files given', detail: '', hint })
+}
+
 /** `--background` (or MCP `background`) that is not a colour. */
 export function badBackground(raw: string, flag = '--background'): ForgeError {
   return invalidArguments(
-    `${flag} takes a colour, not "${raw}".`,
-    'Try a hex code (ffffff), rgb(), hsl(), oklch() or a colour name.',
+    `${flag} takes a colour, not '${raw}'.`,
+    'Try a hex code (#ffffff), rgb(), hsl(), oklch() or a colour name.',
   )
 }
 
@@ -773,7 +778,7 @@ export function invalidSplitPoint(n: number, name: string, pageCount: number): F
   return new ForgeError({
     code: 'invalid-page-range',
     title: 'Page range not understood',
-    detail: `"${n}" is outside 1 and ${last}.`,
+    detail: `'${n}' is outside 1 and ${last}.`,
     hint: `${name} has ${pageCount} pages, so it can be cut after page 1 to ${last}.`,
   })
 }
@@ -783,7 +788,7 @@ export function invalidPageRange(_input: string, detail: string, pageCount: numb
     code: 'invalid-page-range',
     title: 'Page range not understood',
     detail,
-    hint: `This document has ${pageCount} pages. Use numbers and spans, like "3-7, 12, 20-".`,
+    hint: `This document has ${pageCount} pages. Use numbers and spans, like '3-7, 12, 20-'.`,
   })
 }
 
@@ -806,11 +811,11 @@ export function emptySelection(detail: string): ForgeError {
  * would write the whole document again as one file, which is a copy, not a
  * split (QA 05 #12). Refused as a bad argument, as `every=0` is.
  */
-export function nothingToSplit(path: string, pageCount: number): ForgeError {
+export function nothingToSplit(path: string, pageCount: number, every: number): ForgeError {
   return new ForgeError({
     code: 'invalid-arguments',
     title: 'Nothing to split',
-    detail: `${displayName(path)} has ${pageCount} pages, so that would make one file.`,
+    detail: `${displayName(path)} has ${pageCount} pages; splitting every ${every} makes only one file.`,
     hint: `Use every=N with N below ${pageCount}.`,
   })
 }
@@ -1197,7 +1202,7 @@ export function nothingToTrim(path: string): ForgeError {
 export function animatedTrim(path: string): ForgeError {
   return new ForgeError({
     code: 'animated-trim',
-    title: "Can't trim an animation",
+    title: 'Cannot trim an animation',
     detail: `${displayName(path)} is animated; trimming works on still images.`,
   })
 }
@@ -1215,7 +1220,7 @@ export function nothingToCrop(path: string, shape: string): ForgeError {
 export function animatedCrop(path: string): ForgeError {
   return new ForgeError({
     code: 'animated-crop',
-    title: "Can't crop an animation",
+    title: 'Cannot crop an animation',
     detail: `${displayName(path)} is animated; cropping works on still images.`,
   })
 }
@@ -1223,7 +1228,7 @@ export function animatedCrop(path: string): ForgeError {
 export function animatedRotate(path: string): ForgeError {
   return new ForgeError({
     code: 'animated-rotate',
-    title: "Can't rotate an animation",
+    title: 'Cannot rotate an animation',
     detail: `${displayName(path)} is animated; rotating works on still images.`,
   })
 }
@@ -1285,7 +1290,7 @@ export function encoderMissing(
         : `Install a full build of ffmpeg (${ffmpegInstall(platform)}), then run Forge again.`
   return new ForgeError({
     code: 'encoder-missing',
-    title: `Your ffmpeg can't write ${label}`,
+    title: `Your ffmpeg cannot write ${label}`,
     detail: `${label} needs ${an} ${missing.codec} encoder${missing.sound ? ' for its sound' : ''}: ${list}. Your ffmpeg was built without ${them}.`,
     short: `Your ffmpeg has no ${missing.codec} encoder`,
     hint,
@@ -1338,7 +1343,7 @@ function failureOf(path: string, cause: unknown, format?: FormatId): ForgeError 
     errno === 'EDQUOT' ||
     /no space left on device|quota exceeded/i.test(said)
   ) {
-    return diskFull(path, cause)
+    return diskFull(path, cause, output)
   }
   if (errno === 'ENAMETOOLONG' || /file name too long/i.test(said)) {
     return nameTooLong(output ?? path, cause, output === undefined)
@@ -1353,14 +1358,18 @@ function failureOf(path: string, cause: unknown, format?: FormatId): ForgeError 
   return undefined
 }
 
-export function diskFull(path: string, cause?: unknown): ForgeError {
+/** `output` is the file that could not be written, when the system says which. */
+export function diskFull(path: string, cause?: unknown, output?: string): ForgeError {
   return new ForgeError({
     code: 'disk-full',
     title: 'Disk full',
-    detail: `${displayName(path)} could not be converted: there is no space left to write it.`,
+    detail:
+      output !== undefined
+        ? `There is no space left to write ${displayName(output)}.`
+        : `${displayName(path)} could not be converted: no disk space left.`,
     short: 'The disk is full.',
-    hint: 'Free up some space, or choose a different --output.',
-    shellHint: 'Free up some space, or choose a different folder.',
+    hint: 'Free up disk space, or choose a different --output.',
+    shellHint: 'Free up disk space, or choose a different folder.',
     cause,
   })
 }
@@ -1369,12 +1378,14 @@ export function diskFull(path: string, cause?: unknown): ForgeError {
 export function nameTooLong(path: string, cause?: unknown, isSource = false): ForgeError {
   const detail = isSource
     ? `${displayName(path)} could not be converted: the name to write it under is too long.`
-    : `${displayName(path)} is too long a name to write.`
+    : `${displayName(path)} is too long to write.`
   return new ForgeError({
     code: 'path-too-long',
     title: 'Name too long',
     detail,
-    short: isSource ? 'The name to write is too long.' : `${displayName(path)} is too long a name.`,
+    short: isSource
+      ? 'The name to write is too long.'
+      : `${displayName(path)} is too long to write.`,
     hint: 'Choose a shorter name with --output.',
     shellHint: 'Choose a shorter name.',
     cause,
@@ -1405,7 +1416,7 @@ export function sourceChanged(path: string): ForgeError {
   return new ForgeError({
     code: 'source-changed',
     title: 'File changed',
-    detail: `${displayName(path)} changed while it was being converted, so nothing was written.`,
+    detail: `${displayName(path)} changed while converting, so nothing was written.`,
     short: 'changed while converting',
   })
 }
@@ -1507,8 +1518,8 @@ export function noText(path: string): ForgeError {
   return new ForgeError({
     code: 'no-text',
     title: 'No text found',
-    detail: `No text found in ${name}`,
-    short: `No text found in ${name}`,
+    detail: `No text found in ${name}.`,
+    short: `No text found in ${name}.`,
   })
 }
 
@@ -1518,8 +1529,8 @@ export function noSpeech(path: string): ForgeError {
   return new ForgeError({
     code: 'no-speech',
     title: 'No speech found',
-    detail: `No speech found in ${name}`,
-    short: `No speech found in ${name}`,
+    detail: `No speech found in ${name}.`,
+    short: `No speech found in ${name}.`,
   })
 }
 
@@ -1548,7 +1559,8 @@ export function unexpectedError(cause: unknown): ForgeError {
  * The symbol is paired with a word so the meaning survives a monochrome terminal.
  */
 export function renderError(e: ForgeError, opts: { debug?: boolean } = {}): string[] {
-  const lines = [`✕ ${e.title}`, '', `  ${e.detail}`]
+  const lines = [`✕ ${e.title}`]
+  if (e.detail !== '') lines.push('', `  ${e.detail}`)
   const cause =
     e.cause instanceof Error
       ? (e.cause.stack ?? e.cause.message)

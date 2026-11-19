@@ -12,6 +12,10 @@ describe('--split that would not split', () => {
     const result = await execute(parseArgs([a, '--split', 'every=3']))
     expect(result.exitCode).toBe(2)
     expect(result.stderr.join('\n')).toContain('Nothing to split')
+    expect(result.stderr.join('\n')).toContain(
+      'a.pdf has 3 pages; splitting every 3 makes only one file.',
+    )
+    expect(result.stderr.join('\n')).toContain('Use every=N with N below 3.')
     expect(await readdir(dir)).toEqual(['a.pdf'])
     await execute(parseArgs([a, '--split', 'every=500']))
     expect(await readdir(dir)).toEqual(['a.pdf'])

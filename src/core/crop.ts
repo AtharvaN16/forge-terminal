@@ -117,7 +117,7 @@ export function parseAspect(text: string): Aspect {
   const h = Number(match?.[2])
   if (!match || w < 1 || w > 100 || h < 1 || h > 100) {
     throw invalidArguments(
-      `"${text}" is not a shape; it takes two whole numbers from 1 to 100, as W:H.`,
+      `'${text}' is not a shape; it takes two whole numbers from 1 to 100, as W:H.`,
       'Try --crop 1:1 or --crop 16:9.',
     )
   }

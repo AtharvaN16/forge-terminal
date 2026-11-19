@@ -38,14 +38,14 @@ describe('page operation flags', () => {
     } catch (e) {
       if (isForgeError(e)) detail = e.detail
     }
-    expect(detail).toBe('--split takes every-page, every=N or at=N,N — not "at=1,,2".')
+    expect(detail).toBe("--split takes every-page, every=N or at=N,N — not 'at=1,,2'.")
   })
 
   it('says a split point is out of range once, with the pages it can cut after', async () => {
     const pdf = await makePdf(await makeTempDir(), 'doc.pdf', 3)
     const out = await execute(parseArgs([pdf, '--split', 'at=3', '--json']), { json: true })
     const [failure] = JSON.parse(out.stdout[0] ?? '{}').failures
-    expect(failure.detail).toBe('"3" is outside 1 and 2.')
+    expect(failure.detail).toBe("'3' is outside 1 and 2.")
     expect(failure.hint).toBe('doc.pdf has 3 pages, so it can be cut after page 1 to 2.')
   })
 

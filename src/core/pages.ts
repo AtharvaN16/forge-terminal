@@ -31,7 +31,7 @@ export function parseRanges(input: string, pageCount: number): number[] {
   const pages = new Set<number>()
   const inBounds = (n: number, term: string) => {
     if (!Number.isInteger(n) || n < 1 || n > pageCount) {
-      throw invalidPageRange(term, `"${term}" is outside 1 and ${pageCount}.`, pageCount)
+      throw invalidPageRange(term, `'${term}' is outside 1 and ${pageCount}.`, pageCount)
     }
     return n
   }
@@ -42,14 +42,14 @@ export function parseRanges(input: string, pageCount: number): number[] {
       const from = inBounds(Number(span[1]), term)
       const to = span[2] === '' ? pageCount : inBounds(Number(span[2]), term)
       if (to < from) {
-        throw invalidPageRange(term, `"${term}" ends before it starts.`, pageCount)
+        throw invalidPageRange(term, `'${term}' ends before it starts.`, pageCount)
       }
       for (let p = from; p <= to; p++) pages.add(p - 1)
       continue
     }
 
     if (!/^\d+$/.test(term)) {
-      throw invalidPageRange(term, `"${term}" is not a page number.`, pageCount)
+      throw invalidPageRange(term, `'${term}' is not a page number.`, pageCount)
     }
     pages.add(inBounds(Number(term), term) - 1)
   }

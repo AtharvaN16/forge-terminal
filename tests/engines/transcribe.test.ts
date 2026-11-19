@@ -187,7 +187,7 @@ describe('runTranscribe', () => {
       )
       const e = await runTranscribe('/tmp/tone.wav', { notes: true }).catch((x: unknown) => x)
       expect(isForgeError(e) && e.code).toBe('no-speech')
-      expect(isForgeError(e) && e.detail).toBe('No speech found in tone.wav')
+      expect(isForgeError(e) && e.detail).toBe('No speech found in tone.wav.')
     }
   })
 

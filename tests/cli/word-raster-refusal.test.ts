@@ -19,7 +19,7 @@ describe('a document source that cannot rasterise', () => {
     const result = await execute(parseArgs([path, '--to', 'jpeg']))
 
     expect(result.exitCode).not.toBe(0)
-    expect(result.stderr.join('\n')).toContain("Can't convert")
+    expect(result.stderr.join('\n')).toContain('Cannot convert')
     expect(result.stderr.join('\n')).not.toContain('at Object.')
     expect(result.stderr.join('\n')).not.toContain('rasterOutputPaths')
   })

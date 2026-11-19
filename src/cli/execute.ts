@@ -210,7 +210,7 @@ function pageOpValues(intent: PageOpIntent, sources: SourceInfo[]): Record<strin
   if (spec.mode === 'every-page') return { cuts: everyPageCuts(pageCount) }
   if (spec.mode === 'every-n') {
     const cuts = everyNCuts(pageCount, spec.n)
-    if (cuts.length === 0 && doc) throw nothingToSplit(doc.path, pageCount)
+    if (cuts.length === 0 && doc) throw nothingToSplit(doc.path, pageCount, spec.n)
     return { cuts }
   }
 
@@ -828,7 +828,7 @@ function withOutputFormat(intent: RunnableIntent): RunnableIntent {
   if (FORMATS[intent.target].extensions.includes(ext.toLowerCase())) return intent
   const name = basename(intent.output)
   throw invalidArguments(
-    `-o ${name} names ${first.label}, but --to asks for ${FORMATS[intent.target].label}.`,
+    `-o ${name} conflicts with --to ${intent.target}.`,
     `Name it ${basename(name, ext)}${primaryExtension(intent.target)}, or use --to ${first.id}.`,
   )
 }

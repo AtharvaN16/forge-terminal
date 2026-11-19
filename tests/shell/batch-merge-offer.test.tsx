@@ -65,11 +65,11 @@ describe('pictures → PDF, several at once', () => {
   it('offers to merge the PDFs at Done, and y makes one PDF of them, in order', async () => {
     const out = await makeTempDir()
     const app = await picturesToPdf(out)
-    expect(app.frame()).toMatch(/3 separate PDFs\. Merge them into one\? +y \/ n/)
+    expect(app.frame()).toMatch(/Merge 3 PDFs into one\? +y \/ n/)
     app.stdin.write('y')
     const merged = `${basename(out)}-merged.pdf`
     await app.until(() => app.frame().includes(`merged into ${merged}`))
-    expect(app.frame()).not.toContain('Merge them into one?')
+    expect(app.frame()).not.toContain('PDFs into one?')
     expect(await pdfPageCount(join(out, merged))).toBe(3)
     expect((await readdir(out)).sort()).toEqual([merged, 'one.pdf', 'three.pdf', 'two.pdf'].sort())
   }, 40_000)
@@ -77,10 +77,10 @@ describe('pictures → PDF, several at once', () => {
   it('n leaves the PDFs as they are', async () => {
     const out = await makeTempDir()
     const app = await picturesToPdf(out)
-    expect(app.frame()).toContain('Merge them into one?')
+    expect(app.frame()).toContain('PDFs into one?')
     app.stdin.write('n')
     await settle(200)
-    expect(app.frame()).not.toContain('Merge them into one?')
+    expect(app.frame()).not.toContain('PDFs into one?')
     expect((await readdir(out)).sort()).toEqual(['one.pdf', 'three.pdf', 'two.pdf'])
     expect(app.frame()).toContain('↵ Home')
   }, 40_000)

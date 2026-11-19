@@ -1449,7 +1449,7 @@ function mergeRow(merge: MergeOffer, palette: ReturnType<typeof useTheme>, accen
     case 'asking':
       return [
         blank(3),
-        { text: `${n} separate PDFs. Merge them into one?`, fg: palette.fg },
+        { text: `Merge ${n} PDFs into one?`, fg: palette.fg },
         { text: '   y / n', fg: palette.dim },
       ]
     case 'running':
