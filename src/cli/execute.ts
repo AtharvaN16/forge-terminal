@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import {
   boostAction,
@@ -48,7 +47,7 @@ import type {
   MediaInfo,
   SourceInfo,
 } from '../core/types.js'
-import { openPdf } from '../engines/pdfium.js'
+import { unlocks } from '../engines/pdfium.js'
 import { VERSION } from '../shell/theme.js'
 import { displayName } from '../utils/display-path.js'
 import type {
@@ -295,31 +294,18 @@ async function buildRasterJob(
     if (password === undefined) {
       return { failure: { path: source.path, error: encryptedSource(source.path) } }
     }
-    let doc: Awaited<ReturnType<typeof openPdf>>
-    try {
-      doc = await openPdf(await readFile(source.path), password)
-    } catch {
-      // Any failure here becomes "wrong password", not just PDFium's own
-      // PASSWORD error code — deliberately: gating this whole block on
-      // `source.encrypted` already means a wrong password is overwhelmingly
-      // the real cause, and the alternative (a genuinely malformed encrypted
-      // PDF failing for some other reason) still gets a sensible message
-      // rather than a raw parse error. Also discards whatever pdfium threw
-      // rather than attaching it as `cause`: invariant 8 forbids the
-      // attempted password from surfacing, and re-wrapping a message that
-      // might echo caller input is a needless way to risk that. The existing
-      // encrypted-source error already says what to do differently.
+    // Any failure to open becomes "wrong password", not just PDFium's own
+    // PASSWORD error code — deliberately: gating this whole block on
+    // `source.encrypted` already means a wrong password is overwhelmingly
+    // the real cause, and a genuinely malformed encrypted PDF still gets a
+    // sensible message rather than a raw parse error. `unlocks` drops
+    // whatever pdfium threw (invariant 8); the encrypted-source error
+    // already says what to do differently.
+    if (!(await unlocks(source.path, password))) {
       return {
         failure: { path: source.path, error: encryptedSource(source.path, { attempted: true }) },
       }
     }
-    // Outside the catch above, deliberately: this document only exists to
-    // check the password, not to render anything, and the engine opens its
-    // own copy below — so it is freed immediately (skipping it leaks a wasm
-    // page buffer per encrypted file, which adds up on a long scan). A
-    // failure *here* is not a wrong password, and reporting it as one would
-    // send the user to re-type a password that was in fact correct.
-    doc.destroy()
   }
 
   let planned: Job[]

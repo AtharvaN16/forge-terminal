@@ -24,6 +24,7 @@ export function FilledField({
   after,
   right,
   keepOnSubmit,
+  mask,
 }: {
   value: string
   onChange: (value: string) => void
@@ -36,6 +37,8 @@ export function FilledField({
   right?: ReactNode
   /** Leave the text in the field on ↵, for a caller that may refuse it. */
   keepOnSubmit?: boolean
+  /** A password: drawn as dots, kept off the clipboard (see `Prompt`). */
+  mask?: boolean
 }) {
   const palette = useTheme()
   const noColour = (process.env.NO_COLOR ?? '') !== ''
@@ -58,6 +61,7 @@ export function FilledField({
           after={after}
           width={fieldWidth - 2}
           keepOnSubmit={keepOnSubmit}
+          mask={mask}
         />
         {right ? (
           <>

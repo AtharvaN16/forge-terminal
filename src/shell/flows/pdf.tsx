@@ -56,11 +56,21 @@ const HUB_HANDOFFS: { id: PdfHandoff; action: Action }[] = [
 ]
 
 /**
+ * A password-protected PDF opens only for its pages to be rendered — Convert,
+ * which asks for the password first. Every page operation and Compress has
+ * to read and rewrite it, which Forge cannot do (phase 4a spec, Amendment 1),
+ * so the hub dims them up front rather than failing after the questions.
+ */
+const isLocked = (s: SourceInfo): boolean => s.kind === 'document' && s.encrypted
+const LOCKED = 'password-protected'
+
+/**
  * Why a hand-off row is dimmed: compress needs images to re-encode. Both
  * modes take several PDFs as one batch, so compress needs them in one of them.
  */
 function handoffReason(id: PdfHandoff, sources: SourceInfo[]): string | undefined {
   if (id !== 'compress') return undefined
+  if (sources.some(isLocked)) return LOCKED
   return sources.some((s) => compressAction.appliesTo([s])) ? undefined : 'no images to shrink'
 }
 
@@ -264,11 +274,12 @@ export function PdfFlow({
   const hubItems: Choice[] = [
     ...HUB_ACTIONS.map((a) => {
       const applies = a.appliesTo(stage.sources)
+      const locked = applies && stage.sources.some(isLocked)
       return {
         value: a.id,
         label: a.label,
-        hint: applies ? a.hint : unavailableReason(a, stage.sources),
-        disabled: !applies,
+        hint: locked ? LOCKED : applies ? a.hint : unavailableReason(a, stage.sources),
+        disabled: !applies || locked,
       }
     }),
     // A gap sets the two mode shortcuts apart from the page operations, as the

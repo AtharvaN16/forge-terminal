@@ -103,7 +103,12 @@ function targetSelect(source: SourceInfo): OptionSpec {
   // Converting a file to its own format changes nothing the user can see,
   // so it is never offered here (the CLI's separate `--to jpeg` recompress
   // flow is unaffected — that goes through core/plan.ts, not this file).
-  const targets = targetsFor(source).filter((t) => t.id !== source.format)
+  // A locked PDF opens only for its pages to be rendered, so it is offered
+  // just the formats they render to — what `describeSource` reports, too.
+  const locked = source.kind === 'document' && source.encrypted
+  const targets = targetsFor(source).filter(
+    (t) => t.id !== source.format && (!locked || rasterises(t.id)),
+  )
   const first = targets[0]
   return {
     kind: 'select',
