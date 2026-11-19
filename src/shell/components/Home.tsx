@@ -48,6 +48,7 @@ import type { StagedView, UnderField } from '../stage.js'
 import { Text } from '../Text.js'
 import { ThemeProvider, useTheme } from '../ThemeContext.js'
 import { colourProp, MODE_KEYS, type ShellMode } from '../theme.js'
+import { useAwake } from '../useAwake.js'
 import { useKeys } from '../useKeys.js'
 import { folderCardLines } from '../watch-art.js'
 import { middleEllipsis } from '../width.js'
@@ -548,8 +549,15 @@ export function Home({
       ...(MODE_DROP_TITLES[mode] ? { title: MODE_DROP_TITLES[mode] } : {}),
       ripple,
     })
-  const ripple = useElapsedFrames(bare && motionEnabled(palette.name), (at) =>
-    JSON.stringify(restingSurface(at)),
+  // Left alone for IDLE_FREEZE_MS it holds its frame, and goes on from it at
+  // the next key, click, paste or resize.
+  const rippling = bare && motionEnabled(palette.name)
+  const awake = useAwake(rippling)
+  const ripple = useElapsedFrames(
+    rippling,
+    (at) => JSON.stringify(restingSurface(at)),
+    undefined,
+    !awake,
   )
   // The searching line's spinner turns while it shows; still where motion is off.
   const spun = useElapsed(typing && searching && motionEnabled(palette.name), 80)

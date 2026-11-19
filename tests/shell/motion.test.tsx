@@ -9,6 +9,7 @@ import {
   motionEnabled,
   setMotionForTests,
   useBlendedRows,
+  useElapsedFrames,
   useTicker,
   useTween,
 } from '../../src/shell/motion.js'
@@ -243,6 +244,32 @@ describe('useTween and useTicker', () => {
     app.rerender(<TickerProbe active={false} />)
     await advance(500)
     expect(app.lastFrame()).toBe('n=3')
+  })
+})
+
+function ElapsedProbe({ paused }: { paused: boolean }) {
+  const at = useElapsedFrames(true, (t) => String(Math.floor(t / 66)), 66, paused)
+  return <Text>{`at=${at}`}</Text>
+}
+
+describe('useElapsedFrames, held', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] }))
+  afterEach(() => vi.useRealTimers())
+
+  it('holds its frame while paused and goes on from it, not from where it would have got to', async () => {
+    const app = render(<ElapsedProbe paused={false} />)
+    await flush()
+    await advance(66 * 10)
+    const held = Number(app.lastFrame()?.slice(3))
+    expect(held).toBeGreaterThanOrEqual(66 * 9)
+    app.rerender(<ElapsedProbe paused />)
+    await advance(60_000)
+    expect(Number(app.lastFrame()?.slice(3))).toBe(held)
+    app.rerender(<ElapsedProbe paused={false} />)
+    await advance(66 * 2)
+    const resumed = Number(app.lastFrame()?.slice(3))
+    expect(resumed).toBeGreaterThan(held)
+    expect(resumed - held).toBeLessThanOrEqual(66 * 3)
   })
 })
 
