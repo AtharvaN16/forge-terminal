@@ -349,6 +349,7 @@ export function WatchFlow({
   // Stopped however the flow goes: ↵, ctrl-n, quitting.
   useEffect(
     () => () => {
+      stop.current?.abort()
       void session.current?.stop()
     },
     [],

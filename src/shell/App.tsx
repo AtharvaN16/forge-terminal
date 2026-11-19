@@ -1053,6 +1053,15 @@ export function App({
    * over. Same reasoning as `Select`'s `indexRef`.
    */
   const searchAbort = useRef<AbortController | undefined>(undefined)
+  // Quitting mid-run (ctrl-c) stops the run as esc does: ffmpeg is killed
+  // and nothing is written. launch.tsx ends whatever cannot be stopped.
+  useEffect(
+    () => () => {
+      searchAbort.current?.abort()
+      installAbort.current?.abort()
+    },
+    [],
+  )
   /**
    * A video or sound encode is running, from before ffmpeg's first report:
    * esc stops it and goes back, rather than landing on a size step that a

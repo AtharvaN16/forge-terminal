@@ -1,5 +1,7 @@
 import { render } from 'ink'
+import { endLeftoverWork } from '../cli/signals.js'
 import type { Preferences } from '../config/preferences.js'
+import { abandonWork } from '../core/in-flight.js'
 import type { Opened } from '../menu/command.js'
 import { clipboardSupported, systemPasteboard } from '../utils/pasteboard.js'
 import { App } from './App.js'
@@ -8,6 +10,7 @@ import { App } from './App.js'
 import { relaunch, restartRequested } from './restart.js'
 import { ThemeProvider } from './ThemeContext.js'
 import type { Palette } from './theme.js'
+import { reraise } from './useMouse.js'
 
 /** What `boot.ts` hands over once preferences are read and the intro has played. */
 export interface ShellStart {
@@ -36,6 +39,16 @@ export interface ShellStart {
  */
 export async function launchShell(start: ShellStart): Promise<void> {
   const { prefs, palette, warning, opened, menuNote } = start
+  // Killed by a signal (the window closed, SIGTERM): the run's children and
+  // temps go with it. Forge still dies by the signal — the terminal hooks
+  // re-raise it, and so does this when it is the only one listening.
+  const onSignal = (signal: NodeJS.Signals) => {
+    process.removeListener(signal, onSignal)
+    abandonWork()
+    if (process.listenerCount(signal) === 0) reraise(signal)
+  }
+  const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
+  for (const s of signals) process.on(s, onSignal)
   const instance = render(
     <ThemeProvider palette={palette}>
       <App
@@ -93,5 +106,7 @@ export async function launchShell(start: ShellStart): Promise<void> {
     },
   )
   await instance.waitUntilExit()
+  for (const s of signals) process.removeListener(s, onSignal)
   if (restartRequested()) relaunch()
+  await endLeftoverWork()
 }
