@@ -4,12 +4,12 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { writeAtomic } from '../core/atomic.js'
 import {
   fileNotFound,
-  invalidArguments,
   isForgeError,
   linkUnavailable,
   noText,
   outputExists,
   renderError,
+  toNotForPages,
   transcribeUnavailable,
   unexpectedError,
   untranscribable,
@@ -102,10 +102,7 @@ async function readPage(
   format: Output,
 ): Promise<0> {
   if (intent.to !== undefined) {
-    throw invalidArguments(
-      '--to is for video and sound: a picture or PDF gives its text as it is.',
-      `Try: forge transcribe ${basename(page.path)}`,
-    )
+    throw toNotForPages(basename(page.path))
   }
   const status = await transcribeStatus()
   if (!status?.read) throw await readRefusal()

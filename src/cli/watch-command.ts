@@ -26,6 +26,8 @@ import type { WatchIntent } from './args.js'
 export interface WatchIo {
   /** One line of output: text for a person, or one JSON document with `json`. */
   out: (line: string) => void
+  /** A refusal before watching starts, as text; `out` when not given. JSON stays on `out`. */
+  err?: (line: string) => void
   json: boolean
   /** ctrl-c: stop watching, finish what is being converted, say the totals. */
   signal: AbortSignal
@@ -75,8 +77,10 @@ export async function runWatch(intent: WatchIntent, io: WatchIo): Promise<0 | 1 
   } catch (e) {
     if (!isForgeError(e)) throw e
     if (io.json) json('error', { ok: false, failures: [failureJson({ error: e })] })
-    else for (const line of renderError(e, { debug: intent.debug })) io.out(line)
-    return 2
+    else for (const line of renderError(e, { debug: intent.debug })) (io.err ?? io.out)(line)
+    // A folder that is not there is the folder's problem (1); a file given
+    // for a folder is the command's (2), as exitCodeFor reads them.
+    return e.code === 'invalid-arguments' ? 2 : 1
   }
 
   const answer: KindAnswer = {

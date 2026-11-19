@@ -667,11 +667,17 @@ async function runEdit(intent: EditIntent, opts: ExecuteOptions): Promise<RunRep
       })
     }
   }
+  // `-o`'s extension: an image edit can only write an image format.
+  const named = intent.target === undefined ? intent.named : undefined
+  const namedRefusal =
+    named === undefined || images.length === 0 ? undefined : editTargetRefusal(named, what)
+  if (namedRefusal) return nothingRan(intent.kind, [{ path: '', error: namedRefusal }])
+  const target = intent.target ?? named
   const mediaJobs = planMediaEdit(media, {
     ...(intent.media === undefined ? {} : { media: intent.media }),
     ...(intent.crop === undefined ? {} : { crop: intent.crop }),
     ...(intent.resize === undefined ? {} : { resize: intent.resize }),
-    ...(intent.target === undefined ? {} : { target: intent.target }),
+    ...(target === undefined ? {} : { target }),
     ...(intent.output === undefined ? {} : { output: intent.output }),
     roots: resolved.roots,
   })
@@ -679,7 +685,7 @@ async function runEdit(intent: EditIntent, opts: ExecuteOptions): Promise<RunRep
     trim: intent.trim,
     ...(intent.crop === undefined ? {} : { crop: intent.crop }),
     ...(intent.resize === undefined ? {} : { resize: intent.resize }),
-    ...(intent.target === undefined ? {} : { target: intent.target }),
+    ...(target === undefined ? {} : { target }),
     ...(intent.output === undefined ? {} : { output: intent.output }),
     roots: resolved.roots,
     background: intent.options.background,
@@ -795,7 +801,9 @@ function withOutputFormat(intent: RunnableIntent): RunnableIntent {
   const named = formatsWithExtension(ext)
   const first = named[0]
   if (first === undefined) return intent
-  if (intent.target === undefined) return { ...intent, target: first.id }
+  if (intent.target === undefined) {
+    return intent.kind === 'edit' ? { ...intent, named: first.id } : { ...intent, target: first.id }
+  }
   if (FORMATS[intent.target].extensions.includes(ext.toLowerCase())) return intent
   const name = basename(intent.output)
   throw invalidArguments(

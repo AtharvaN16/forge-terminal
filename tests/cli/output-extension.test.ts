@@ -10,6 +10,7 @@ import { execute } from '../../src/cli/execute.js'
 import { closeExtensionServers } from '../../src/extensions/run.js'
 import { fakeExtensions } from '../helpers/fake-extension.js'
 import { makeJpeg, makeTempDir, makeTransparentPng } from '../helpers/fixtures.js'
+import { ffmpegHere, makeClip } from '../helpers/media.js'
 import { pinArch, pinPlatform } from '../helpers/platform.js'
 
 pinPlatform('darwin')
@@ -123,5 +124,26 @@ describe('--boost keeps the format, as the shell does', () => {
     const jpeg = await makeJpeg(dir, 'photo.jpg')
     expect((await forge(jpeg, '--sharpen', '--to', 'webp')).exitCode).toBe(0)
     expect(await formatOf(join(dir, 'photo-sharp.webp'))).toBe('webp')
+  })
+})
+
+describe('-o naming a media edit’s format', () => {
+  it.skipIf(!ffmpegHere)(
+    '--cut clip.mov -o x.mp4 writes an MP4, not an image refusal',
+    async () => {
+      const clip = await makeClip({ seconds: 2 })
+      const out = await forge(clip, '--cut', '0:00-0:01', '-o', `${clip}-cut.mp4`)
+      expect(out.stderr).toEqual([])
+      expect(out.exitCode).toBe(0)
+    },
+    30_000,
+  )
+
+  it('--resize photo.jpg -o x.mp4 is refused: no image is written as MP4', async () => {
+    const dir = await makeTempDir()
+    const src = await makeJpeg(dir, 'photo.jpg')
+    const out = await forge(src, '--resize', '50%', '-o', join(dir, 'x.mp4'))
+    expect(out.exitCode).toBe(2)
+    expect(existsSync(join(dir, 'x.mp4'))).toBe(false)
   })
 })

@@ -164,6 +164,12 @@ export interface EditIntent {
   resize?: ResizeSpec
   /** Absent means each source's own format. */
   target?: FormatId
+  /**
+   * The format `-o`'s extension names, when there is no `--to`
+   * (cli/execute.ts). Checked per kind once the sources are read: `-o x.mp4`
+   * names a video's format and is no image's.
+   */
+  named?: FormatId
   output?: string
   options: ConvertOptions
   /** A video's or sound file's cut, mute, speed…; refused for an image. */
@@ -940,6 +946,12 @@ export function parseArgs(rawArgv: string[]): Intent {
       throw new CommanderError(0, 'commander.helpDisplayed', '(outputHelp)')
     }
     return parseSubcommand(argv)
+  }
+  // `--version --json`: the version as the one JSON document --json promises.
+  const head = argv.includes('--') ? argv.slice(0, argv.indexOf('--')) : argv
+  if (wantsJson(argv) && (head.includes('--version') || head.includes('-V'))) {
+    process.stdout.write(`${JSON.stringify({ forge: VERSION, ok: true })}\n`)
+    throw new CommanderError(0, 'commander.version', VERSION)
   }
   const boosted = takeBoost(splitShortEquals(argv))
   return parseConversionArgs(boosted.rest, boosted.scale)

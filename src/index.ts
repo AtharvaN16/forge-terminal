@@ -157,6 +157,7 @@ async function main(): Promise<void> {
       process.once('SIGINT', () => stop.abort())
       process.exitCode = await runWatch(intent, {
         out: (line) => process.stdout.write(`${line}\n`),
+        err: (line) => process.stderr.write(`${line}\n`),
         json,
         signal: stop.signal,
       })

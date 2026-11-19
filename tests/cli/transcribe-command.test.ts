@@ -428,7 +428,10 @@ describe('forge transcribe <picture|pdf> (spec 2026-10-23-extract-text-design §
     const { dir } = await setUpRead()
     const png = await makePng(dir, 'shot.png')
     const { code, err } = await run(intent(png, { to: 'notes' }))
+    // 1, not 2: the same --to works on a recording (07-cli #9), so it is not
+    // called an invalid command either.
     expect(code).toBe(1)
+    expect(err[0]).toBe('✕ Cannot use --to here')
     expect(err.join('\n')).toContain('--to is for video and sound')
   })
 
