@@ -166,6 +166,31 @@ describe('runTranscribe', () => {
     ])
   })
 
+  it('refuses a recording with no speech, whatever summary the helper made up (QA 09 #1)', async () => {
+    // A tone or silence: no words, yet an older helper still asked for a summary of nothing.
+    for (const segments of [[], [{ start: 0, end: 1, text: '   ' }]]) {
+      use(
+        (
+          await fakeTranscribeHelper({
+            run: {
+              lines: [
+                {
+                  ...result,
+                  seconds: 3,
+                  segments,
+                  notes: { summary: 'The talk discusses collaboration.', parts: [] },
+                },
+              ],
+            },
+          })
+        ).path,
+      )
+      const e = await runTranscribe('/tmp/tone.wav', { notes: true }).catch((x: unknown) => x)
+      expect(isForgeError(e) && e.code).toBe('no-speech')
+      expect(isForgeError(e) && e.detail).toBe('No speech found in tone.wav')
+    }
+  })
+
   it('asks for no notes and no language unless given', async () => {
     const fake = await fakeTranscribeHelper({ run: { lines: [{ ...result, notes: undefined }] } })
     use(fake.path)

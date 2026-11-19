@@ -296,7 +296,13 @@ func notes(for part: inout Part, model: SystemLanguageModel, detail: Detail) asy
     }
 }
 
+/// Fewer words than this and there is nothing to take notes on: asked anyway (a tone, silence,
+/// a word or two), Apple's model writes a summary of a talk that never happened.
+let minNotesWords = 20
+
 func writeNotes(_ segments: [Segment], detail: Detail) async -> [String: Any]? {
+    let said = segments.reduce(0) { $0 + $1.text.split(whereSeparator: \.isWhitespace).count }
+    guard said >= minNotesWords else { return nil }
     let model = SystemLanguageModel.default
     guard case .available = model.availability else { return nil }
     // A part, its instructions, the schema and the reply all share the window.
@@ -316,6 +322,7 @@ func writeNotes(_ segments: [Segment], detail: Detail) async -> [String: Any]? {
         }
     }
     if !text.isEmpty { parts.append(Part(start: start, text: text)) }
+    guard !parts.isEmpty else { return nil }
 
     for i in parts.indices {
         emit(["event": "notes", "part": i + 1, "of": parts.count])

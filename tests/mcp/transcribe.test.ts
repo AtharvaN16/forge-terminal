@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/client'
@@ -143,6 +143,28 @@ describe('forge_transcribe', () => {
     expect(await readFile(join(dir, 'talk.md'), 'utf8')).toBe('mine')
     const again = await call(c, 'forge_transcribe', { source: video, overwrite: true })
     expect(again.isError).toBe(false)
+  })
+
+  it('refuses a recording with no speech instead of handing back a made-up summary (QA 09 #1)', async () => {
+    const fake = await fakeTranscribeHelper({
+      status: { lines: [{ ok: true, speech: true, locale: 'en_US', notes: 'available' }] },
+      run: {
+        lines: [
+          {
+            ...RESULT,
+            segments: [],
+            notes: { summary: 'The talk discusses collaboration.', parts: [] },
+          },
+        ],
+      },
+    })
+    const { dir, video, client: c } = await setUp()
+    process.env.FORGE_TRANSCRIBE_HELPER = fake.path
+    const out = await call(c, 'forge_transcribe', { source: video })
+    expect(out.isError).toBe(true)
+    expect(out.texts.join('\n')).toContain('No speech found')
+    expect(out.texts.join('\n')).not.toContain('collaboration')
+    expect(readdirSync(dir)).toEqual(['talk.mp4'])
   })
 
   it('refuses a relative path', async () => {

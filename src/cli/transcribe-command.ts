@@ -51,6 +51,11 @@ export interface TranscribeIo {
   signal?: AbortSignal
   /** Progress as it happens, for the entry point to draw on a terminal. */
   onProgress?: (e: TranscribeEvent | ReadEvent) => void
+  /**
+   * The helper is about to read or listen: said before its first event,
+   * which may be minutes away (macOS can compile its model first, QA 07 #4).
+   */
+  onStart?: (job: 'read' | 'transcribe') => void
   /** How it ended, for the notice a long run posts (`core/finish-notice.ts`). */
   finished?: (run: Finished) => void
   /** What was written, as Markdown whatever the format: for an agent to read (MCP). */
@@ -76,6 +81,18 @@ function outputFor(
   const name = `${stem}${outputExt(format)}`
   if (output === undefined) return join(beside, name)
   return looksLikeDirectory(output) ? join(resolve(output), name) : resolve(output)
+}
+
+/**
+ * What the helper just reported, in a few words: a person's status line (CLI)
+ * and an agent's progress (MCP). Every number is the helper's own: a page of
+ * a PDF, the minutes heard, a part of the notes, the speech model's download.
+ */
+export function transcribeFact(e: TranscribeEvent | ReadEvent): string {
+  if (e.kind === 'model') return `getting the speech model, ${Math.round(e.fraction * 100)}%`
+  if (e.kind === 'heard') return `heard ${clock(e.seconds)} of ${clock(e.of)}`
+  if (e.kind === 'notes') return `writing notes, part ${e.part} of ${e.of}`
+  return `page ${e.page} of ${e.of}`
 }
 
 const count = (text: string) => text.split(/\s+/).filter(Boolean).length
@@ -116,6 +133,7 @@ async function readPage(
     format,
   )
   if (existsSync(output) && !intent.force) throw outputExists(output)
+  io.onStart?.('read')
   const pages = await runRead(page.path, {
     language: intent.language,
     signal: io.signal,
@@ -218,6 +236,7 @@ export async function runTranscribeCommand(
 
     let result: Awaited<ReturnType<typeof runTranscribe>>
     try {
+      io.onStart?.('transcribe')
       result = await runTranscribe(source, {
         notes,
         detail: intent.detail,
