@@ -489,15 +489,16 @@ forge extensions remove boost
 ```
 
 ```bash
-forge photo.jpg --sharpen          # photo-sharp.png (the same size, sharper)
-forge photo.jpg --boost            # photo-2x.png   (2x, the default)
-forge photo.jpg --boost 3          # photo-3x.png   (needs boost 1.1.0 or later)
-forge photo.jpg --boost 4          # photo-4x.png
+forge photo.jpg --sharpen          # photo-sharp.jpg (the same size, sharper)
+forge photo.jpg --boost            # photo-2x.jpg   (2x, the default)
+forge photo.jpg --boost 3          # photo-3x.jpg   (needs boost 1.1.0 or later)
+forge photo.jpg --boost 4          # photo-4x.jpg
 forge photo.jpg --remove-bg        # photo-cutout.png
 forge photo.jpg --remove-bg --to webp
 ```
 
-Output goes beside the source unless `-o` says otherwise. Boost keeps
+Output goes beside the source unless `-o` says otherwise. Boost keeps the
+image's format unless `--to` or `-o`'s extension names another, and keeps
 transparency, and flattens it onto `--background` only when `--to` names a
 format that cannot carry it. A cutout must be saved in a format that holds
 transparency (PNG, WebP, AVIF, TIFF); JPEG is refused, because flattening would

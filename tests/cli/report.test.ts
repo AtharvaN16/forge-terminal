@@ -172,6 +172,18 @@ describe('reportFormats', () => {
     expect(text.toLowerCase()).toContain('write')
   })
 
+  it('lists HEVC, which is written and never read (07-cli #8)', () => {
+    const line = reportFormats().find((l) => l.includes('HEVC')) ?? ''
+    expect(line).toMatch(/write only/)
+  })
+
+  it('keeps every column lined up, however long a format’s extensions', () => {
+    const rows = reportFormats().filter((l) => /^ {2}\S/.test(l))
+    const at = (l: string) => l.search(/read and write|read only|write only/)
+    expect(new Set(rows.map(at)).size).toBe(1)
+    expect(rows.every((l) => at(l) > 0)).toBe(true)
+  })
+
   it('marks heic as read-only, since sharp cannot encode it', () => {
     const line = reportFormats().find((l) => l.includes('HEIC')) ?? ''
     expect(line.toLowerCase()).toContain('read only')

@@ -1,6 +1,6 @@
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runConfig } from '../../src/cli/config-command.js'
 import { execute } from '../../src/cli/execute.js'
@@ -50,6 +50,27 @@ describe('forge config', () => {
     })
     expect(exitCode).toBe(0)
     expect((await loadPreferences()).prefs.defaultOutput).toBe('~/Pictures')
+  })
+
+  it('set output stores a relative folder as absolute, so it does not move with the shell (07-cli #11)', async () => {
+    const { stdout } = await runConfig({
+      kind: 'config',
+      action: 'set',
+      key: 'output',
+      value: 'relative/dir',
+    })
+    const stored = (await loadPreferences()).prefs.defaultOutput
+    expect(stored).toBe(resolve('relative/dir'))
+    expect(stdout[0]).toBe(`output is now ${resolve('relative/dir')}`)
+  })
+
+  it('set output refuses a file, writing nothing', async () => {
+    const file = join(dir, 'a-file.txt')
+    await writeFile(file, 'x')
+    await expect(
+      runConfig({ kind: 'config', action: 'set', key: 'output', value: file }),
+    ).rejects.toMatchObject({ code: 'invalid-arguments' })
+    expect((await loadPreferences()).prefs.defaultOutput).toBe('~/Desktop')
   })
 
   it('set theme writes the value', async () => {

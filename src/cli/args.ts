@@ -115,8 +115,12 @@ export interface ExtensionOpIntent {
   /** Only for boost; 1 is `--sharpen`. */
   scale?: 1 | BoostScale
   inputs: string[]
-  /** The output format. PNG unless `--to` says otherwise. */
-  target: FormatId
+  /**
+   * The output format, from `--to` (or `-o`'s extension, cli/execute.ts).
+   * Absent: boost keeps each image's own format, as the shell's row does;
+   * a cutout is PNG.
+   */
+  target?: FormatId
   output?: string
   options: ConvertOptions
   force: boolean
@@ -160,6 +164,12 @@ export interface EditIntent {
   resize?: ResizeSpec
   /** Absent means each source's own format. */
   target?: FormatId
+  /**
+   * The format `-o`'s extension names, when there is no `--to`
+   * (cli/execute.ts). Checked per kind once the sources are read: `-o x.mp4`
+   * names a video's format and is no image's.
+   */
+  named?: FormatId
   output?: string
   options: ConvertOptions
   /** A video's or sound file's cut, mute, speed…; refused for an image. */
@@ -449,10 +459,13 @@ Other commands:
                            convert the folder, then every file added to it, until ctrl-c
                            (--quality, --dpi, -o <folder>, --new-only, --json)
   forge config [list | path | set <setting> <value>]
-  forge extensions [add | remove <id>]   optional extras, such as boost and remove-background
+  forge extensions [list | add <id> | remove <id>]
+                           optional extras, such as boost and remove-background
+  forge menu [install | remove]
+                           the right-click menu, by hand
   forge update             install a newer Forge, if there is one
   forge uninstall          take Forge out of the right-click menu, then remove it
-  forge mcp               run as a local MCP server over stdio, for AI agents`
+  forge mcp                run as a local MCP server over stdio, for AI agents`
 
 /**
  * COMMANDS_HELP in this OS's words: the Mac's as written; elsewhere transcribe
@@ -693,7 +706,9 @@ function parseExtensionsArgs(argv: string[]): ExtensionsIntent {
     )
   }
   const [action, id, ...extra] = rest
-  if (action === undefined) return { kind: 'extensions', action: 'list' }
+  if (action === undefined || (action === 'list' && id === undefined)) {
+    return { kind: 'extensions', action: 'list' }
+  }
   if (action !== 'add' && action !== 'remove') {
     throw invalidArguments(
       `Unknown extensions action ${action}.`,
@@ -771,15 +786,51 @@ ${svg}
 `
 }
 
+/** The words before Commander: each is its own command, with its own usage. */
+const SUBCOMMANDS = [
+  'clip',
+  'watch',
+  'transcribe',
+  'config',
+  'probe',
+  'extensions',
+  'palette',
+  'scale',
+  'card',
+  'update',
+  'uninstall',
+  'menu',
+  'mcp',
+] as const
+
+/**
+ * `forge <subcommand> … --help` (or -h): its usage, which is its entry in the
+ * `--help` list, or undefined when it was not asked for. Read up to `--`, so a
+ * file named `--help` stays a file. Answering here, before any subcommand is
+ * parsed, is what keeps `forge menu install --help` from installing.
+ */
+export function subcommandHelp(
+  argv: string[],
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  const [cmd, ...rest] = argv
+  if (!(SUBCOMMANDS as readonly string[]).includes(cmd ?? '')) return undefined
+  const end = rest.indexOf('--')
+  const head = end === -1 ? rest : rest.slice(0, end)
+  if (!head.includes('--help') && !head.includes('-h')) return undefined
+  if (cmd === 'palette' || cmd === 'scale' || cmd === 'card') return colourUsage(cmd, platform)
+  const lines = commandsHelp(platform).split('\n')
+  const at = lines.findIndex((l) => l.startsWith(`  forge ${cmd} `) || l === `  forge ${cmd}`)
+  const entry = [lines[at] as string]
+  for (const line of lines.slice(at + 1)) {
+    if (!line.startsWith('   ')) break
+    entry.push(line)
+  }
+  return `Usage:\n${entry.join('\n')}\n`
+}
+
 function parseColourArgs(argv: string[]): PaletteIntent | ScaleIntent | CardIntent {
   const [cmd, ...rest] = argv
-  if (rest.includes('--help') || rest.includes('-h')) {
-    // As Commander does for `forge --help`: print, then end as help (exit 0).
-    process.stdout.write(
-      colourUsage(cmd === 'scale' ? 'scale' : cmd === 'card' ? 'card' : 'palette'),
-    )
-    throw new CommanderError(0, 'commander.helpDisplayed', '(outputHelp)')
-  }
   if (cmd === 'card') return parseCardArgs(rest)
   const args = rest.filter((a) => a !== '--json' && a !== '--svg')
   const svg = rest.includes('--svg')
@@ -887,23 +938,41 @@ function takeBoost(argv: string[]): { rest: string[]; scale?: BoostScale } {
 
 export function parseArgs(rawArgv: string[]): Intent {
   const argv = rawArgv
-  if (
-    argv[0] === 'clip' ||
-    argv[0] === 'watch' ||
-    argv[0] === 'transcribe' ||
-    argv[0] === 'config' ||
-    argv[0] === 'probe' ||
-    argv[0] === 'extensions' ||
-    argv[0] === 'palette' ||
-    argv[0] === 'scale' ||
-    argv[0] === 'card' ||
-    argv[0] === 'update' ||
-    argv[0] === 'uninstall'
-  ) {
+  if ((SUBCOMMANDS as readonly string[]).includes(argv[0] ?? '')) {
+    const help = subcommandHelp(argv)
+    if (help !== undefined) {
+      // As Commander does for `forge --help`: print, then end as help (exit 0).
+      process.stdout.write(help)
+      throw new CommanderError(0, 'commander.helpDisplayed', '(outputHelp)')
+    }
     return parseSubcommand(argv)
   }
-  const boosted = takeBoost(argv)
+  // `--version --json`: the version as the one JSON document --json promises.
+  const head = argv.includes('--') ? argv.slice(0, argv.indexOf('--')) : argv
+  if (wantsJson(argv) && (head.includes('--version') || head.includes('-V'))) {
+    process.stdout.write(`${JSON.stringify({ forge: VERSION, ok: true })}\n`)
+    throw new CommanderError(0, 'commander.version', VERSION)
+  }
+  const boosted = takeBoost(splitShortEquals(argv))
   return parseConversionArgs(boosted.rest, boosted.scale)
+}
+
+/**
+ * `-o=out/x.webp` as `-o out/x.webp`. Commander reads a short flag's value as
+ * everything after the letter, so `-o=path` wrote into a folder named
+ * `=path`. Only the short flags that take a value; reading stops at `--`.
+ */
+function splitShortEquals(argv: string[]): string[] {
+  const end = argv.indexOf('--')
+  const head = end === -1 ? argv : argv.slice(0, end)
+  const tail = end === -1 ? [] : argv.slice(end)
+  return [
+    ...head.flatMap((a) => {
+      const m = /^(-[toq])=(.*)$/s.exec(a)
+      return m ? [m[1] as string, m[2] as string] : [a]
+    }),
+    ...tail,
+  ]
 }
 
 function parseSubcommand(argv: string[]): Intent {
@@ -1022,6 +1091,8 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
 
   const opts = program.opts()
   const inputs = program.args
+  // There is no stdout mode: `-o -` made a folder named `-`.
+  if (opts.output === '-') throw invalidArguments('-o needs a file or folder, not -.')
 
   if (opts.formats) return { kind: 'formats' }
   const media = parseMediaFlags(opts)
@@ -1195,8 +1266,8 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
         `Name an image, for example: forge photo.jpg ${flag}`,
       )
     }
-    const target = opts.to ? parseTarget(String(opts.to)) : ('png' as const)
-    if (extensionOp === 'remove-background') {
+    const target = opts.to ? parseTarget(String(opts.to)) : undefined
+    if (extensionOp === 'remove-background' && target !== undefined) {
       const refusal = removeBackgroundTargetRefusal(target)
       if (refusal) throw refusal
     }
@@ -1209,7 +1280,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       kind: 'extension-op',
       op: extensionOp,
       inputs,
-      target,
+      ...(target === undefined ? {} : { target }),
       options,
       force: Boolean(opts.force),
       recursive: Boolean(opts.recursive),

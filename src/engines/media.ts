@@ -12,9 +12,9 @@ import {
   cannotCompressMore,
   conversionFailed,
   corruptSource,
+  cutKeepsNothing,
   type ForgeError,
   ffmpegMissing,
-  invalidArguments,
   isForgeError,
   noSoundToEdit,
   sourceChanged,
@@ -33,7 +33,6 @@ import type {
   Warning,
 } from '../core/types.js'
 import { formatBytes } from '../core/units.js'
-import { displayName } from '../utils/display-path.js'
 import {
   type Ffmpeg,
   findFfmpeg,
@@ -222,10 +221,7 @@ async function run(
   // Refused before anything is made: an encoder this ffmpeg lacks throws here.
   let plan = planFor(process.platform)
   if (plan.duration <= 0) {
-    throw invalidArguments(
-      `The cut keeps nothing of ${displayName(source.path)}: it starts at or after its end.`,
-      `It is ${timeOf(facts.duration)} long.`,
-    )
+    throw cutKeepsNothing(source.path, timeOf(facts.duration))
   }
   await prepareOutputDir(output)
   /** The platform planned for: 'linux' once Apple's encoder refused, so a retry stays in software. */

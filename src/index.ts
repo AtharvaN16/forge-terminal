@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import * as nodeModule from 'node:module'
-import { parseArgs, wantsJson } from './cli/args.js'
+import { parseArgs, subcommandHelp, wantsJson } from './cli/args.js'
 import type { BatchProgress } from './cli/execute.js'
 import { asForgeError, fatalLines, guardUnsettled } from './cli/fatal.js'
 import { type Spinner, startSpinner } from './cli/spinner.js'
@@ -71,6 +71,16 @@ async function main(): Promise<void> {
     // typed by anyone: the launcher calls `run` with a click's action and
     // files, and `run` opens a terminal on `open`, which is the shell with the
     // files staged.
+    // Their usage, before either is parsed: `forge menu install --help` must
+    // never install, and `forge mcp --help` must never start a server.
+    if (argv[0] === 'menu' || argv[0] === 'mcp') {
+      const help = subcommandHelp(argv)
+      if (help !== undefined) {
+        process.stdout.write(help)
+        return
+      }
+    }
+
     if (argv[0] === 'menu') {
       const { openedForClick, parseMenuArgs } = await import('./menu/command.js')
       const cmd = parseMenuArgs(argv.slice(1))
@@ -151,6 +161,7 @@ async function main(): Promise<void> {
       const release = stopOnSignals(() => stop.abort(), { graceful: ['SIGINT'] })
       process.exitCode = await runWatch(intent, {
         out: (line) => process.stdout.write(`${line}\n`),
+        err: (line) => process.stderr.write(`${line}\n`),
         json,
         signal: stop.signal,
       })
@@ -319,6 +330,23 @@ function reportFatal(e: unknown): void {
 // event loop — no child it started runs on and no temp of a write in flight
 // stays behind. (kill -9 is the children's own lifeline: core/children.ts.)
 process.on('exit', abandonWork)
+
+/**
+ * `forge probe … | head`: the reader left, so there is no one to tell. Exit
+ * quietly rather than with Node's raw "Unhandled 'error' event … EPIPE"
+ * (07-cli #3). Any other stream error is still thrown. `forge mcp` keeps its
+ * own handling (src/mcp/).
+ */
+function quietOnClosedPipe(stream: NodeJS.WriteStream): void {
+  stream.on('error', (e: NodeJS.ErrnoException) => {
+    if (e.code !== 'EPIPE') throw e
+    process.exit()
+  })
+}
+if (process.argv[2] !== 'mcp') {
+  quietOnClosedPipe(process.stdout)
+  quietOnClosedPipe(process.stderr)
+}
 
 let settled = false
 guardUnsettled(() => settled, reportFatal)

@@ -31,6 +31,7 @@ export type ErrorCode =
   | 'path-too-long'
   | 'unreadable-path'
   | 'invalid-page-range'
+  | 'invalid-cut'
   | 'empty-selection'
   | 'invalid-dpi'
   | 'extension-missing'
@@ -693,6 +694,29 @@ export function emptyDirectory(path: string): ForgeError {
     // The shell reads a dropped folder non-recursively and has no --recursive.
     shellHint:
       'Only files directly inside a folder are read — drop the files themselves, or the folder that holds them.',
+  })
+}
+
+/**
+ * A cut that starts at or after the file's end. The file's, not the command's:
+ * the same --cut fits a longer one, so it is exit 1 (EXIT_CODES_HELP).
+ */
+export function cutKeepsNothing(path: string, length: string): ForgeError {
+  return new ForgeError({
+    code: 'invalid-cut',
+    title: 'Cut past the end',
+    detail: `The cut keeps nothing of ${displayName(path)}: it starts at or after its end.`,
+    hint: `It is ${length} long.`,
+  })
+}
+
+/** `forge transcribe <picture|pdf> --to …`: --to is for a recording, which the same flag fits. */
+export function toNotForPages(name: string): ForgeError {
+  return new ForgeError({
+    code: 'unsupported-operation',
+    title: 'Cannot use --to here',
+    detail: '--to is for video and sound: a picture or PDF gives its text as it is.',
+    hint: `Try: forge transcribe ${name}`,
   })
 }
 
