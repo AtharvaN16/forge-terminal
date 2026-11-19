@@ -511,7 +511,9 @@ export function SaveAs({
                     else onSubmit(chosen ?? folder, value)
                     return true
                   }
-                  if (key.escape && value === '') {
+                  // The proposed name is no edit to clear: clearing it would
+                  // show the same name, grey, and the press would look lost.
+                  if (key.escape && (value === '' || value === proposed)) {
                     onBack()
                     return true
                   }

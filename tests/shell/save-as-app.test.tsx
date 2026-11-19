@@ -178,11 +178,9 @@ describe('Save as, in the flow', () => {
     expect(plain(app.lastFrame())).not.toMatch(/▌ Same location/)
   }, 20_000)
 
-  it('goes back to Quality on esc once the name is empty', async () => {
+  it('goes back to Quality on the first esc while the name is the proposed one', async () => {
     const { app } = await atSaveAs()
-    app.stdin.write(ESC) // clears the name
-    await settle()
-    expect(plain(app.lastFrame())).toContain('  Save as')
+    // The proposed name is no edit to clear: one esc goes back (QA 06 #5).
     app.stdin.write(ESC)
     await settle()
     expect(plain(app.lastFrame())).toMatch(/^ {2}Quality +JPEG$/m)
@@ -247,7 +245,7 @@ describe('Save as, with names that are easy to break', () => {
 
   it('does not add the extension twice when it is typed', async () => {
     const { app, dir } = await atSaveAs()
-    app.stdin.write(ESC) // clears the name
+    app.stdin.write('\x15') // ctrl-u clears the name
     await settle()
     app.stdin.write('holiday.jpg')
     await settle()
@@ -258,7 +256,7 @@ describe('Save as, with names that are easy to break', () => {
 
   it('cuts a name too long for the folder, keeping the extension', async () => {
     const { app, dir } = await atSaveAs()
-    app.stdin.write(ESC)
+    app.stdin.write('\x15') // ctrl-u clears the name
     await settle()
     app.stdin.write('x'.repeat(300))
     await settle()

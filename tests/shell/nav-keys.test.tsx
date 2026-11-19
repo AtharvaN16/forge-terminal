@@ -60,7 +60,7 @@ const fieldLine = (frame: string | undefined) =>
     .find((l) => /^\s*│?\s*name {2,}/.test(l))
 
 describe('esc on the name in Save as', () => {
-  it('clears the pre-filled name on the first press', async () => {
+  it('goes back to Quality on the first press while the name is the proposed one (QA 06 #5)', async () => {
     const dir = await makeTempDir()
     const file = await makeJpeg(dir, 'photo.jpg')
     const app = await toRename(dir, file)
@@ -69,25 +69,29 @@ describe('esc on the name in Save as', () => {
     app.stdin.write(ESC)
     await settle()
 
-    expect(app.lastFrame() ?? '').toContain('Save as') // still on Save as
-    // Empty means the proposed name, which stands in its place until
-    // something is typed — and what is typed then starts the name afresh.
-    app.stdin.write('x')
-    await settle()
-    expect(fieldLine(app.lastFrame())).toMatch(/name +x +\.webp/)
+    expect(app.lastFrame() ?? '').not.toContain('Save as')
+    expect(app.lastFrame() ?? '').toContain('Quality')
   })
 
-  it('goes back to Quality on the second press, once the field is empty', async () => {
+  it('clears an edited name on the first press, then goes back on the second', async () => {
     const dir = await makeTempDir()
     const file = await makeJpeg(dir, 'photo.jpg')
     const app = await toRename(dir, file)
 
-    app.stdin.write(ESC) // clears "photo"
+    app.stdin.write('-2')
+    await settle()
+    expect(fieldLine(app.lastFrame())).toMatch(/name +photo-2 +\.webp/)
+    app.stdin.write(ESC) // clears "photo-2": the proposed name shows in its place
+    await settle()
+    expect(app.lastFrame() ?? '').toContain('Save as')
+    // What is typed then starts the name afresh.
+    app.stdin.write('x')
+    await settle()
+    expect(fieldLine(app.lastFrame())).toMatch(/name +x +\.webp/)
+    app.stdin.write('\x7f')
     await settle()
     app.stdin.write(ESC) // now empty -> back
     await settle()
-
-    expect(app.lastFrame() ?? '').not.toContain('Save as')
     expect(app.lastFrame() ?? '').toContain('Quality')
   })
 })
