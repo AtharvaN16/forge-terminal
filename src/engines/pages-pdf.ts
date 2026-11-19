@@ -45,12 +45,15 @@ import {
 } from './system-fonts.js'
 import { type Font, readFont } from './ttf.js'
 
-// A4 in points, and Word's margins on it.
-const PAGE_WIDTH = 595.28
-const PAGE_HEIGHT = 841.89
-const MARGIN = 72
-const TEXT_WIDTH = PAGE_WIDTH - 2 * MARGIN
-const TEXT_HEIGHT = PAGE_HEIGHT - 2 * MARGIN
+/** A page's size and its margin on every side, in points. */
+export interface Paper {
+  width: number
+  height: number
+  margin: number
+}
+
+/** A4, and Word's margins on it. */
+export const A4: Paper = { width: 595.28, height: 841.89, margin: 72 }
 
 /** The sizes of output.ts STYLE (11 pt body at 1.45, 20 / 15 pt headings), all in points. */
 const BODY = { size: 11, leading: 16, after: 8 }
@@ -354,10 +357,23 @@ class Layout {
   /** The bottom margin the last block asked for; the next block's top margin may swallow it, as in HTML. */
   private owed = 0
 
-  constructor(private readonly chain: Chain) {}
+  private readonly margin: number
+  private readonly pageHeight: number
+  private readonly textWidth: number
+  private readonly textHeight: number
+
+  constructor(
+    private readonly chain: Chain,
+    paper: Paper,
+  ) {
+    this.margin = paper.margin
+    this.pageHeight = paper.height
+    this.textWidth = paper.width - 2 * paper.margin
+    this.textHeight = paper.height - 2 * paper.margin
+  }
 
   get remaining(): number {
-    return TEXT_HEIGHT - this.y
+    return this.textHeight - this.y
   }
 
   get atTop(): boolean {
@@ -405,8 +421,8 @@ class Layout {
     const baseline = top + (leading - content) / 2 + (primary.ascent * size) / primary.unitsPerEm
     const runs = this.chain.runs(visualOrder(text, rtl), bold)
     const total = runs.reduce((sum, r) => sum + r.width, 0) * size
-    let x = MARGIN + (rtl ? box.left + box.width - total : box.left)
-    const y = n(PAGE_HEIGHT - MARGIN - baseline)
+    let x = this.margin + (rtl ? box.left + box.width - total : box.left)
+    const y = n(this.pageHeight - this.margin - baseline)
     for (const r of runs) {
       // A font with no bold is drawn filled and stroked, a hair thicker.
       const bolden = r.pf.synthetic ? `2 Tr ${n(size * 0.035)} w ` : ''
@@ -420,7 +436,7 @@ class Layout {
 
   /** A rectangle of the text area: filled with a grey, or outlined. */
   rect(left: number, top: number, width: number, height: number, paint: 'fill' | 'stroke'): void {
-    const box = `${n(MARGIN + left)} ${n(PAGE_HEIGHT - MARGIN - top - height)} ${n(width)} ${n(height)} re`
+    const box = `${n(this.margin + left)} ${n(this.pageHeight - this.margin - top - height)} ${n(width)} ${n(height)} re`
     if (paint === 'fill') this.ops.push(`${n(HEADER_FILL)} g ${box} f ${n(INK)} g`)
     else this.ops.push(`${n(RULE)} G 0.5 w ${box} S ${n(INK)} G`)
   }
@@ -458,19 +474,19 @@ class Layout {
 
   heading(level: 1 | 2, text: string): void {
     const style = level === 1 ? H1 : H2
-    const lines = wrap(text, this.chain, true, style.size, TEXT_WIDTH)
+    const lines = wrap(text, this.chain, true, style.size, this.textWidth)
     this.gap(style.before)
     // Not alone at the foot of a page: room for its lines and two of what follows.
     if (this.remaining < lines.length * style.leading + style.after + 2 * BODY.leading) {
       this.newPage()
     }
-    this.lines(true, style.size, style.leading, { left: 0, width: TEXT_WIDTH }, text)
+    this.lines(true, style.size, style.leading, { left: 0, width: this.textWidth }, text)
     this.bottom(style.after)
   }
 
   paragraph(text: string): void {
     this.gap(0)
-    this.lines(false, BODY.size, BODY.leading, { left: 0, width: TEXT_WIDTH }, text)
+    this.lines(false, BODY.size, BODY.leading, { left: 0, width: this.textWidth }, text)
     this.bottom(BODY.after)
   }
 
@@ -479,7 +495,7 @@ class Layout {
     items.forEach((item, i) => {
       if (i > 0) this.advance(ITEM_AFTER)
       const label = ordered ? `${i + 1}. ` : '• '
-      this.lines(false, BODY.size, BODY.leading, { left: 0, width: TEXT_WIDTH }, item, {
+      this.lines(false, BODY.size, BODY.leading, { left: 0, width: this.textWidth }, item, {
         text: label,
         indent: LIST_INDENT,
       })
@@ -512,7 +528,7 @@ class Layout {
         least[c] = Math.max(least[c] ?? 0, longest + inner)
       }
     }
-    const widths = columnWidths(natural, least, TEXT_WIDTH)
+    const widths = columnWidths(natural, least, this.textWidth)
     const lefts = widths.map((_, c) => widths.slice(0, c).reduce((a, b) => a + b, 0))
 
     const cells = (r: number): string[][] =>
@@ -548,7 +564,7 @@ class Layout {
     /** A page break inside the table; the header row is set again at the top of the next page. */
     const carryOn = (r: number) => {
       this.newPage()
-      if (r > 0 && headHeight < TEXT_HEIGHT / 2)
+      if (r > 0 && headHeight < this.textHeight / 2)
         draw(0, head, 0, Math.max(...head.map((l) => l.length)))
     }
 
@@ -562,7 +578,7 @@ class Layout {
         // A row that would fit a fresh page goes there whole; only a taller one is split.
         if (
           fits < 1 ||
-          (fits < total - done && !this.atTop && wholeRow <= TEXT_HEIGHT - headHeight)
+          (fits < total - done && !this.atTop && wholeRow <= this.textHeight - headHeight)
         ) {
           carryOn(r)
           continue
@@ -665,6 +681,8 @@ export interface PdfOptions {
   lang?: string
   /** Where fonts come from: the computer's own, unless a test says otherwise. */
   fonts?: Deps
+  /** The page: A4 unless said otherwise. */
+  paper?: Paper
   /** Told, once, the writing systems it had no font or no way to set (never called when there are none). */
   onMissing?: (scripts: string[]) => void
 }
@@ -677,7 +695,8 @@ export async function pagesPdf(doc: PageText, opts: PdfOptions): Promise<Buffer>
   const text = strings(doc).map(tidy).join('\n')
   await addSystemFonts(chain, text, opts.lang, opts.fonts ?? realDeps)
 
-  const layout = new Layout(chain)
+  const paper = opts.paper ?? A4
+  const layout = new Layout(chain, paper)
   const prepared = (s: string) => clean(s, (cp) => chain.has(cp))
   const place = (piece: Piece) => {
     if (piece.kind === 'heading') layout.heading(piece.level, prepared(piece.text))
@@ -778,7 +797,7 @@ export async function pagesPdf(doc: PageText, opts: PdfOptions): Promise<Buffer>
   }
 
   for (const ops of layout.pages) {
-    const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT])
+    const page = pdf.addPage([paper.width, paper.height])
     for (const [pf, ref] of fontRefs) page.node.setFontDictionary(PDFName.of(pf.resource), ref)
     page.node.set(PDFName.of('Contents'), context.register(context.flateStream(ops.join('\n'))))
   }

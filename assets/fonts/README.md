@@ -1,4 +1,4 @@
-# Fonts for transcript PDFs
+# Fonts for the PDFs Forge writes
 
 `NotoSans-Regular.ttf.gz` and `NotoSans-Bold.ttf.gz` are Noto Sans, from
 Google Fonts' `ofl/notosans` (the variable font `NotoSans[wdth,wght].ttf`), cut
@@ -22,5 +22,8 @@ gzip -9 -c sub700.ttf > NotoSans-Bold.ttf.gz
 
 What is covered: Basic Latin and Latin-1, Latin Extended-A (Polish, Czech,
 Turkish, Romanian…), Vietnamese, Greek, Cyrillic, general punctuation and a few
-symbols. Chinese, Japanese, Korean, Arabic, Hebrew, Hindi and the like are not:
-the writer sets "?" for them.
+symbols (Noto Sans itself has no arrows, so the 2190–2193 asked for above are not
+in it). Everything else — arrows, Chinese, Japanese, Korean, Arabic, Hebrew,
+Thai — is set in a font the computer already has (`src/engines/system-fonts.ts`),
+and a character no font has is drawn as a box. Word → PDF without LibreOffice
+uses the same writer.

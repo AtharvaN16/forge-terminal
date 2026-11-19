@@ -12,6 +12,7 @@ import {
   PAGE_BREAK,
   probe as probeWordDocument,
 } from '../../src/engines/word.js'
+import { fakeSystem, noFonts } from '../helpers/fake-fonts.js'
 import { makeDoc, makeDocx, makeTempDir, makeTextPdf, pdfPageCount } from '../helpers/fixtures.js'
 
 describe('extractPlainText', () => {
@@ -87,27 +88,75 @@ describe('layoutAsPdf', () => {
 
   it('keeps an oversized word rather than dropping it', async () => {
     const dir = await makeTempDir()
-    // 96 'x's at 11pt Helvetica measure ~528pt: past the 504pt usable line
-    // width (612 - 2*54 margin), so it genuinely exercises the "word alone
-    // is too wide to wrap" branch — but still within the page's own 558pt
-    // right-edge (612 - 54 margin), so pdf.js's text extraction (which
-    // clips glyphs that render past the physical page boundary — verified
-    // separately, unrelated to this code path) can read the whole thing
-    // back. A wider word (e.g. 150 'x's, past the page's physical edge)
-    // would get silently truncated by that extractor-side clipping and
-    // make this assertion fail even against a correct implementation.
+    // 96 'x's at 11 pt are wider than the 504 pt line: the word is broken
+    // where the line ends, and every letter of it stays.
     const hugeWord = 'x'.repeat(96)
     const bytes = await layoutAsPdf([`${hugeWord} short`])
     const path = join(dir, 'oversized.pdf')
     await writeFile(path, bytes)
     expect(await pdfPageCount(path)).toBe(1)
 
-    const text = (await extractPdfText(await readFile(path))).join('\n')
+    const text = (await extractPdfText(await readFile(path))).join('').replace(/\s+/g, '')
     expect(text).toContain(hugeWord)
   })
 })
 
+describe('layoutAsPdf: text beyond Latin-1 (QA: Word → PDF failed on it)', () => {
+  const read = async (bytes: Uint8Array) =>
+    (await extractPdfText(Buffer.from(bytes))).join('\n').replace(/\s+/g, ' ')
+
+  it('sets Polish, Turkish, Greek and Cyrillic in its own font', async () => {
+    const lines = ['Polish zażółć gęślą', 'Turkish ığüşöç İ', 'Greek αβγδ', 'Cyrillic привет']
+    const text = await read(await layoutAsPdf(lines, { fonts: noFonts }))
+    for (const line of lines) expect(text).toContain(line)
+  })
+
+  it("sets Chinese in the computer's font, per character, beside Latin", async () => {
+    const fonts = fakeSystem({
+      platform: 'win32',
+      env: { WINDIR: 'C:\\Windows' },
+      files: { 'C:\\Windows\\Fonts\\msyh.ttc': 'cjk-glyf.ttf' },
+    })
+    const text = await read(await layoutAsPdf(['Hello 中文 world'], { fonts }))
+    expect(text).toContain('Hello 中文 world')
+  })
+
+  it('never fails the document over an emoji, Arabic, Hebrew or Hindi with no font for it', async () => {
+    const bytes = await layoutAsPdf(['sunrise 🌅 here', 'مرحبا', 'שלום', 'हिन्दी', 'end'], {
+      fonts: noFonts,
+    })
+    const text = await read(bytes)
+    expect(text).toContain('sunrise')
+    expect(text).toContain('end')
+  })
+
+  it.runIf(process.platform === 'darwin')(
+    "on a Mac, an arrow, Chinese, Arabic and Hebrew come from the Mac's own fonts",
+    async () => {
+      const text = await read(await layoutAsPdf(['a → b', '中文', 'שלום', 'sun 🌅']))
+      expect(text).toContain('a → b')
+      expect(text).toContain('中文')
+      expect(text).toContain('ש')
+      expect(text).toContain('sun')
+    },
+  )
+
+  it('drops control characters rather than failing', async () => {
+    const text = await read(await layoutAsPdf(['a\u0001b\u0008c'], { fonts: noFonts }))
+    expect(text).toContain('abc')
+  })
+})
+
 describe('buildDocx', () => {
+  it('writes well-formed XML when the text has control characters (QA: garbled-middle.pdf)', async () => {
+    const buffer = await buildDocx(['a\u0001b\u0008c\u0010d\uFFFEe\uD800f', 'tab\there'])
+    const xml = new AdmZip(buffer).readAsText('word/document.xml')
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the characters XML 1.0 forbids
+    expect(xml).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/)
+    const { value } = await mammoth.extractRawText({ buffer })
+    expect(value).toContain('abcdef')
+  })
+
   it('round-trips paragraph text through mammoth', async () => {
     const buffer = await buildDocx(['First paragraph.', 'Second paragraph.'])
     const { value } = await mammoth.extractRawText({ buffer })
