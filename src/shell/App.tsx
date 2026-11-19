@@ -5098,7 +5098,8 @@ export function App({
         : source
           ? displayName(source.path)
           : undefined
-    return trailFor({ mode, step: at, answers: trailAnswers(), waiting, verb: work?.verb })
+    const screen = at === 'target' && needsPassword ? 'password' : at
+    return trailFor({ mode, step: screen, answers: trailAnswers(), waiting, verb: work?.verb })
   }
 
   /**

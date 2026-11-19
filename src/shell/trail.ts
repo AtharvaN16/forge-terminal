@@ -21,6 +21,8 @@ export type Question =
 const SCREENS: Record<string, { at: number; name?: string }> = {
   mode: { at: 0, name: 'Method' },
   target: { at: 1, name: 'Format' },
+  // A locked PDF's password, asked before its format (QA 05 #1).
+  password: { at: 1, name: 'Password' },
   // Edit's one question: what to do to the image. Its answer is the row's name.
   edit: { at: 1, name: 'Edit' },
   pages: { at: 2, name: 'Pages' },
