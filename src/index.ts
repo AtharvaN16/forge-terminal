@@ -5,6 +5,7 @@ import type { BatchProgress } from './cli/execute.js'
 import { asForgeError, fatalLines, guardUnsettled } from './cli/fatal.js'
 import { type Spinner, startSpinner } from './cli/spinner.js'
 import { invalidArguments, isForgeError, renderError } from './core/errors.js'
+import { abandonWork } from './core/in-flight.js'
 import { errorJson } from './core/report-data.js'
 import { sizeThreadpool } from './core/threads.js'
 import { trueColour } from './shell/glyphs.js'
@@ -143,13 +144,17 @@ async function main(): Promise<void> {
     // converted, says the totals, and exits 0 (1 if anything failed).
     if (intent.kind === 'watch') {
       const { runWatch } = await import('./cli/watch-command.js')
+      const { stopOnSignals } = await import('./cli/signals.js')
       const stop = new AbortController()
-      process.once('SIGINT', () => stop.abort())
+      // ctrl-c finishes the file under way; a second one, SIGTERM or SIGHUP
+      // ends it at once, its ffmpeg killed and its temp removed.
+      const release = stopOnSignals(() => stop.abort(), { graceful: ['SIGINT'] })
       process.exitCode = await runWatch(intent, {
         out: (line) => process.stdout.write(`${line}\n`),
         json,
         signal: stop.signal,
       })
+      release()
       return
     }
 
@@ -185,10 +190,19 @@ async function main(): Promise<void> {
     // Progress and the spinner are stderr decoration for a person at a
     // terminal. Under --json they stay off entirely (spec §3.2).
     const tty = Boolean(process.stderr.isTTY) && !json
-    // ctrl-c during an extension job kills its child and writes nothing.
+    // ctrl-c, SIGTERM or SIGHUP stops the run: its children are killed and
+    // nothing is written. An image encode cannot be stopped part way, so
+    // a second later Forge ends anyway, the encode's result unwritten.
     const interrupt = new AbortController()
-    // Only for extension jobs: any other run keeps the default ctrl-c.
-    if (intent.kind === 'extension-op') process.once('SIGINT', () => interrupt.abort())
+    const { stopOnSignals, SIGNAL_EXIT } = await import('./cli/signals.js')
+    let stoppedBy: keyof typeof SIGNAL_EXIT | undefined
+    const release = stopOnSignals(
+      (signal) => {
+        stoppedBy = signal
+        interrupt.abort()
+      },
+      { graceMs: 1000 },
+    )
     const startedAt = Date.now()
     const result = await execute(intent, {
       json,
@@ -228,10 +242,11 @@ async function main(): Promise<void> {
           }
         : {}),
     })
+    release()
     spinner?.stop()
     if (result.stdout.length > 0) process.stdout.write(`${result.stdout.join('\n')}\n`)
     if (result.stderr.length > 0) process.stderr.write(`${result.stderr.join('\n')}\n`)
-    process.exitCode = interrupt.signal.aborted ? 130 : result.exitCode
+    process.exitCode = stoppedBy ? SIGNAL_EXIT[stoppedBy] : result.exitCode
     // A long run's notice, for a person who went to another app meanwhile:
     // never into a pipe or under --json, where no one is waiting on it.
     if (tty && result.notice && !interrupt.signal.aborted) {
@@ -241,7 +256,7 @@ async function main(): Promise<void> {
     // A6: a newer Forge, said once a day after a command, to a person at a
     // terminal only — never into a pipe, never with --json. It reads the
     // cache and never waits on the network; it must never fail the command.
-    if (tty && process.stdout.isTTY && intent.kind !== 'update') {
+    if (tty && process.stdout.isTTY && intent.kind !== 'update' && !interrupt.signal.aborted) {
       try {
         const { afterCommand, spawnRefresh } = await import('./cli/update-note.js')
         const { runningScript } = await import('./update/install.js')
@@ -288,6 +303,11 @@ function reportFatal(e: unknown): void {
   }
   process.stderr.write(`${fatalLines(e, argv.includes('--debug')).join('\n')}\n`)
 }
+
+// However Forge exits — process.exit, a handled signal, the end of the
+// event loop — no child it started runs on and no temp of a write in flight
+// stays behind. (kill -9 is the children's own lifeline: core/children.ts.)
+process.on('exit', abandonWork)
 
 let settled = false
 guardUnsettled(() => settled, reportFatal)

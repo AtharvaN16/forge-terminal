@@ -1,6 +1,7 @@
 import { engineForJob } from '../engines/registry.js'
 import type { Engine } from '../engines/types.js'
 import { conversionFailed, isForgeError } from './errors.js'
+import { trackJob } from './in-flight.js'
 import type { InputFailure } from './resolve.js'
 import { workerCount } from './threads.js'
 import type { Job, Progress, Result } from './types.js'
@@ -142,10 +143,8 @@ export async function runJobs(
       }
 
       try {
-        const result = await engine.run(
-          job,
-          (progress) => emit({ type: 'job:phase', job, progress }),
-          opts.signal,
+        const result = await trackJob(
+          engine.run(job, (progress) => emit({ type: 'job:phase', job, progress }), opts.signal),
         )
         resultAt[index] = result
         completed++

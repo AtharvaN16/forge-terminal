@@ -131,7 +131,7 @@ export interface ExecuteOptions {
   json?: boolean
   /** Real byte counts while an extension downloads (`forge extensions add`). */
   onDownload?: (done: number, total: number) => void
-  /** Aborts an extension job in flight: the child is killed and nothing is written. */
+  /** Stops the run: no job starts, and a child in flight is killed with nothing written. */
   signal?: AbortSignal
   /**
    * Draw true-colour swatches in `forge palette` and `forge scale` output.
@@ -406,7 +406,7 @@ const nothingRan = (kind: RunReport['kind'], failures: InputFailure[]): RunRepor
  * way the shell hub does. Resolved and probed like every other path, so a
  * missing file or an unreadable PDF is reported the same way.
  */
-async function runPageOp(intent: PageOpIntent): Promise<RunReport> {
+async function runPageOp(intent: PageOpIntent, opts: ExecuteOptions): Promise<RunReport> {
   const resolved = await resolveInputs(intent.inputs, { recursive: false })
   if (resolved.sources.length === 0) return nothingRan('pageop', resolved.failures)
 
@@ -440,7 +440,10 @@ async function runPageOp(intent: PageOpIntent): Promise<RunReport> {
   // does not fit merge's several sources or split's several outputs — but
   // `runPlan` is arity-agnostic, so the write-safety rules arrive for free
   // rather than having to be applied here by hand.
-  const outcome = await runPlan(planned, { force: intent.force })
+  const outcome = await runPlan(planned, {
+    force: intent.force,
+    ...(opts.signal === undefined ? {} : { signal: opts.signal }),
+  })
   return {
     kind: 'pageop',
     results: outcome.results,
@@ -512,6 +515,7 @@ async function runCompress(intent: CompressIntent, opts: ExecuteOptions): Promis
     force: intent.force,
     ...(intent.concurrency === undefined ? {} : { concurrency: intent.concurrency }),
     ...(intent.maxBytes === undefined ? {} : { targetBytes: intent.maxBytes }),
+    ...(opts.signal === undefined ? {} : { signal: opts.signal }),
     onEvent: reportEvents(opts, batch),
   })
 
@@ -676,6 +680,7 @@ async function runEdit(intent: EditIntent, opts: ExecuteOptions): Promise<RunRep
   const outcome = await runPlan(jobs, {
     force: intent.force,
     ...(intent.concurrency === undefined ? {} : { concurrency: intent.concurrency }),
+    ...(opts.signal === undefined ? {} : { signal: opts.signal }),
     onEvent: reportEvents(opts, batch),
   })
   return {
@@ -743,6 +748,7 @@ async function runConvert(intent: ConvertIntent, opts: ExecuteOptions): Promise<
     force: intent.force,
     ...(intent.concurrency === undefined ? {} : { concurrency: intent.concurrency }),
     ...(intent.maxBytes === undefined ? {} : { targetBytes: intent.maxBytes }),
+    ...(opts.signal === undefined ? {} : { signal: opts.signal }),
     onEvent: reportEvents(opts, isBatch),
   })
 
@@ -773,13 +779,13 @@ export async function runIntent(
   opts: ExecuteOptions = {},
 ): Promise<RunReport> {
   try {
-    if (intent.kind === 'pageop') return await runPageOp(intent)
+    if (intent.kind === 'pageop') return await runPageOp(intent, opts)
     if (intent.kind === 'extension-op') return await runExtensionOp(intent, opts)
     if (intent.kind === 'edit') return await runEdit(intent, opts)
     if (intent.kind === 'preset') {
       // Lazy: only a preset run needs the config layer and the preset runner.
       const { runPresetCommand } = await import('./preset-command.js')
-      return await runPresetCommand(intent)
+      return await runPresetCommand(intent, opts.signal)
     }
     if (intent.kind === 'compress') return await runCompress(intent, opts)
     return await runConvert(intent, opts)

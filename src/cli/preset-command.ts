@@ -14,7 +14,10 @@ import type { RunReport } from './execute.js'
  * A result that would land on its own source becomes `photo (1).png` — a
  * preset never writes over the original.
  */
-export async function runPresetCommand(intent: PresetIntent): Promise<RunReport> {
+export async function runPresetCommand(
+  intent: PresetIntent,
+  signal?: AbortSignal,
+): Promise<RunReport> {
   const { prefs } = await loadPreferences()
   const presets = prefs.presets ?? []
   const preset = presets.find((p) => p.name === intent.name)
@@ -59,7 +62,10 @@ export async function runPresetCommand(intent: PresetIntent): Promise<RunReport>
       ...(resolved.roots.get(source.path) ? { sourceRoot: resolved.roots.get(source.path) } : {}),
     })
     if (sameFile(output, source.path) || intent.keepBoth) output = uniqueOutputPath(output)
-    const outcome = await runPreset(source, passes, output, { force: intent.force })
+    const outcome = await runPreset(source, passes, output, {
+      force: intent.force,
+      ...(signal === undefined ? {} : { signal }),
+    })
     if (outcome.kind === 'done') {
       results.push(outcome.result)
       inputBytes += source.bytes
