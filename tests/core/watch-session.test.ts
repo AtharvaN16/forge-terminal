@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { copyFile, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { scanFolder } from '../../src/core/folder.js'
@@ -177,5 +177,52 @@ describe('startWatch', () => {
     session = undefined
     await stopping
     expect(ends(events)).toEqual(['converted a.jpg a.avif'])
+  })
+
+  it('waits out a copy that pauses longer than it settles, then converts it (QA 08 #3)', async () => {
+    const src = await makeTempDir()
+    const whole = await readFile(await makeNoiseImage(src, 'big.png', 400, 'png'))
+    const dir = await makeTempDir()
+    const events: WatchEvent[] = []
+    session = startWatch({
+      dir,
+      answers: { images: { target: 'webp' } },
+      known: [],
+      claimed: new Set(),
+      onEvent: (e) => events.push(e),
+      ...FAST,
+      holdMs: 1500,
+    })
+    // A slow copy: three chunks, each pause four times the settle.
+    const path = join(dir, 'slow.png')
+    const third = Math.ceil(whole.length / 3)
+    for (let i = 0; i < 3; i++) {
+      await appendFile(path, whole.subarray(i * third, (i + 1) * third))
+      if (i < 2) await wait(400)
+    }
+    await until(events, 1, 8000)
+    await wait(300)
+    expect(ends(events)).toEqual(['converted slow.png slow.webp'])
+    expect(events.filter((e) => e.type === 'arrived')).toHaveLength(1)
+  }, 15_000)
+
+  it('says a file failed once it stays unchanged, and tries again when it changes', async () => {
+    const dir = await makeTempDir()
+    const events: WatchEvent[] = []
+    session = startWatch({
+      dir,
+      answers: { images: { target: 'webp' } },
+      known: [],
+      claimed: new Set(),
+      onEvent: (e) => events.push(e),
+      ...FAST,
+      holdMs: 200,
+    })
+    const bad = await makeCorruptFile(dir, 'late.png')
+    await until(events, 1)
+    expect(ends(events)).toEqual(['failed late.png'])
+    await copyFile(await makePng(await makeTempDir(), 'good.png'), bad)
+    await until(events, 2)
+    expect(ends(events)).toEqual(['failed late.png', 'converted late.png late.webp'])
   })
 })
