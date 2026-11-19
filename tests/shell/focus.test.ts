@@ -22,3 +22,36 @@ describe('focus reports', () => {
     expect(isStrayEscapeSequence('[')).toBe(false)
   })
 })
+
+describe('focus reporting is shared', () => {
+  it('turns on with the first holder and off only with the last', async () => {
+    const { holdReporting } = await import('../../src/shell/focus.js')
+    const writes: string[] = []
+    const tty = {
+      isTTY: true,
+      write: (t: string) => writes.push(t),
+    } as unknown as NodeJS.WriteStream
+    const a = holdReporting(tty)
+    const b = holdReporting(tty)
+    expect(writes).toEqual([FOCUS_ON])
+    a()
+    a()
+    expect(writes).toEqual([FOCUS_ON])
+    b()
+    expect(writes).toEqual([FOCUS_ON, FOCUS_OFF])
+    const c = holdReporting(tty)
+    expect(writes).toEqual([FOCUS_ON, FOCUS_OFF, FOCUS_ON])
+    c()
+  })
+
+  it('never writes into piped output', async () => {
+    const { holdReporting } = await import('../../src/shell/focus.js')
+    const writes: string[] = []
+    const pipe = {
+      isTTY: false,
+      write: (t: string) => writes.push(t),
+    } as unknown as NodeJS.WriteStream
+    holdReporting(pipe)()
+    expect(writes).toEqual([])
+  })
+})

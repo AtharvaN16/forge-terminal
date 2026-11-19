@@ -141,21 +141,24 @@ describe('the drop zone’s ripple on the home screen', () => {
     app.unmount()
   })
 
-  it('holds its frame after 30 s with no input, and moves again at the next key', async () => {
+  it('holds its frame after 10 s with no input, and moves again at the next key', async () => {
     vi.useFakeTimers({
       toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'],
     })
-    expect(IDLE_FREEZE_MS).toBe(30_000)
+    expect(IDLE_FREEZE_MS).toBe(10_000)
     setMotionForTests(true)
     const app = render(home())
     await flush()
-    // It freezes while the ring is crossing, where every tick would draw.
-    expect(IDLE_FREEZE_MS % RIPPLE.length).toBeLessThan(RIPPLE.ring)
+    // It holds in the ripple's rest, on the full field of dots.
+    const at = IDLE_FREEZE_MS % RIPPLE.length
+    expect(at).toBeGreaterThanOrEqual(RIPPLE.ring)
+    expect(at).toBeLessThan(RIPPLE.ring + RIPPLE.hold)
+    // The next ring would draw on every tick, if anything still ran.
     const intoRing = Math.ceil(IDLE_FREEZE_MS / RIPPLE.length) * RIPPLE.length + RIPPLE.ring * 0.4
     await watch(IDLE_FREEZE_MS - 1000)
     expect(app.frames.length).toBeGreaterThan(30)
     await watch(intoRing - (IDLE_FREEZE_MS - 1000))
-    // Past 30 s: nothing draws, however long it is left.
+    // Past 10 s: nothing draws, however long it is left.
     const held = app.lastFrame()
     const count = app.frames.length
     await watch(5000)
@@ -164,6 +167,33 @@ describe('the drop zone’s ripple on the home screen', () => {
     expect(app.lastFrame()).toBe(held)
     // A key wakes it (motion.test.tsx: from the frame it held).
     app.stdin.write('x')
+    await flush()
+    await watch(500)
+    expect(app.frames.length).toBeGreaterThan(count)
+    expect(app.lastFrame()).not.toBe(held)
+    app.unmount()
+  })
+
+  it('holds still at once when the window goes behind another, and moves when it comes back', async () => {
+    vi.useFakeTimers({
+      toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'],
+    })
+    setMotionForTests(true)
+    const app = render(home())
+    await flush()
+    // Into the ring, where every tick draws.
+    await watch(RIPPLE.ring * 0.3)
+    app.stdin.write('\x1b[O')
+    await flush()
+    const held = app.lastFrame()
+    const count = app.frames.length
+    // Well inside the idle timer: only the window going away stopped it.
+    await watch(2000)
+    expect(app.frames.length).toBe(count)
+    expect(app.lastFrame()).toBe(held)
+    // Not a key: the report never reaches the field.
+    expect(plain(app.lastFrame())).not.toContain('[O')
+    app.stdin.write('\x1b[I')
     await flush()
     await watch(500)
     expect(app.frames.length).toBeGreaterThan(count)
