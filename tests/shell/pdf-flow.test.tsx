@@ -645,6 +645,35 @@ describe('/pdf, a refusal of what was typed (E5·b)', () => {
     expect(out).toMatch(/Not a page range {3}/)
     expect(out).not.toContain('⚠')
   })
+
+  // QA 05 #11: the refusal emptied the field, so the placeholder `1-300`
+  // stood where the typed range had been.
+  it('keeps a refused range in the field, so one number can be fixed', async () => {
+    const { stdin, lastFrame } = mount([doc('/docs/r.pdf', 300)])
+    stdin.write(DOWN + ENTER) // Extract → the typed field
+    await settle()
+    stdin.write('1-3,500')
+    await settle()
+    stdin.write(ENTER)
+    await settle()
+    const out = plain(lastFrame())
+    expect(out).toContain('"500" is outside 1 and 300')
+    expect(out).toMatch(/› 1-3,500/)
+    expect(out).not.toMatch(/› 1-300/)
+  })
+
+  it('keeps a refused number in “Pages per file” too', async () => {
+    const { stdin, lastFrame } = mount([doc('/docs/r.pdf', 7)])
+    stdin.write(ENTER) // Split
+    await settle()
+    stdin.write(DOWN + ENTER) // Every N pages
+    await settle()
+    stdin.write('x')
+    await settle()
+    stdin.write(ENTER)
+    await settle()
+    expect(plain(lastFrame())).toMatch(/› x/)
+  })
 })
 
 describe('merge’s title counts what is in the list', () => {

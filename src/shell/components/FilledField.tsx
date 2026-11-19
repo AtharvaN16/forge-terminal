@@ -23,6 +23,7 @@ export function FilledField({
   width,
   after,
   right,
+  keepOnSubmit,
 }: {
   value: string
   onChange: (value: string) => void
@@ -33,6 +34,8 @@ export function FilledField({
   width: number
   after?: ReactNode
   right?: ReactNode
+  /** Leave the text in the field on ↵, for a caller that may refuse it. */
+  keepOnSubmit?: boolean
 }) {
   const palette = useTheme()
   const noColour = (process.env.NO_COLOR ?? '') !== ''
@@ -54,6 +57,7 @@ export function FilledField({
           variant="inline"
           after={after}
           width={fieldWidth - 2}
+          keepOnSubmit={keepOnSubmit}
         />
         {right ? (
           <>

@@ -674,7 +674,11 @@ export function Prompt({
 
         if (breakIndex !== -1) {
           const next = [...c.slice(0, at), ...input.slice(0, breakIndex), ...c.slice(at)].join('')
+          // Kept text goes into the field first, so the change it reports
+          // lands before the submit, not after a refusal the submit raises.
+          if (keepOnSubmit) commit(next, at + breakIndex)
           onSubmit(rawOnSubmit ? next : unescapePath(next))
+          if (keepOnSubmit) return
           valueRef.current = ''
           caretRef.current = 0
           onChange('')

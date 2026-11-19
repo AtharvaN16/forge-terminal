@@ -198,9 +198,9 @@ export function PdfFlow({
   const [fieldError, setFieldError] = useState<Refusal | undefined>(undefined)
   const [pagesError, setPagesError] = useState<Refusal | undefined>(undefined)
   /**
-   * The field's text changes. The submit that raised a refusal empties the
-   * field, so the row outlives that and goes with the next change: typing
-   * makes it stale (as the size field's row does).
+   * The field's text changes. A refused submit leaves its text in the field
+   * to be fixed, and the row goes with the next change: typing makes it
+   * stale (as the size field's row does).
    */
   const typeText = (next: string) => {
     setText(next)
@@ -604,6 +604,7 @@ export function PdfFlow({
             placeholder={placeholder}
             isActive
             width={width}
+            keepOnSubmit
           />
           {pagesError ? <Refused refusal={pagesError} width={width} /> : null}
           <HintBar
@@ -664,6 +665,7 @@ export function PdfFlow({
           placeholder={spec.placeholder}
           isActive
           width={width}
+          keepOnSubmit
         />
         {fieldError ? <Refused refusal={fieldError} width={width} /> : null}
         <HintBar
@@ -772,6 +774,7 @@ export function PdfFlow({
             placeholder={doc ? String(Math.min(10, doc.pages)) : '10'}
             isActive
             width={width}
+            keepOnSubmit
             after={
               splitParts !== undefined ? (
                 <Text color={colourProp(palette.border)}>
