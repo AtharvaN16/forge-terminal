@@ -70,10 +70,13 @@ As a picture, with two differences:
 - Working: **Reading text** with a true bar and `page 3 of 12`. The page count
   is known before reading starts.
 
-Every page is rendered and read, whether or not it already carries a text layer.
-**(call)** One path gives structure (lists, tables) on every page, and Vision
-read the repo's two-column fixture correctly. If extracted digital PDFs show
-errors in testing, use the text layer for pages that have one. Convert's
+~~Every page is rendered and read, whether or not it already carries a text layer.~~
+*Changed 2026-11-19 (QA 05 #7, round 2):* testing showed the errors this
+section anticipated. Vision has no Hebrew (a Hebrew PDF read "No text
+found"), dropped a Thai line, and garbled Korean beside Japanese, while the
+PDFs' own text held all three; and a digital PDF waited 47–59 s for the
+reader to load (QA 07 #4). So a page with a usable text layer is now read
+from it, and only the pages without one go to Vision. See §6. Convert's
 PDF → Word stays as it is.
 
 ### 3.3 A screenshot on the clipboard
@@ -252,6 +255,31 @@ reader ran. Later:
 
 None of this is built now.
 
+### 6.1 A PDF's own text first (2026-11-19, QA 05 #7)
+
+On every machine, Mac or the read-text extension, a PDF page is read from
+its own text layer when it has a usable one, and drawn and read off its
+picture only when it has not:
+
+- **Usable** means real characters: not blank, not glyphs with no
+  characters behind them (more than 10% replacement or private-use marks),
+  not text drawn invisibly over a scan (an old OCR layer), and not a page
+  that is at least half a picture (a scan with a page number stamped on it).
+  A page turned by `/Rotate` is read off its picture too.
+- **Structure** comes from pdfium's character boxes (`pdfTextLayer`,
+  `layerPage` in `core/transcribe/text-layer.ts`), as the same blocks Vision
+  reports, so ordering and headings are decided by §4's code: lines run on
+  into paragraphs (a word hyphenated at a line end is rejoined); a taller
+  line is a heading and the page's one tallest its title; rows whose cells
+  line up across a gap wider than the line is tall are a table; lines led by
+  a bullet or number are a list.
+- Only the other pages are drawn: the helper's `read` takes `--pages 2,5`
+  and reports progress as the PDF's own page numbers and count. A PDF whose
+  every page has its text never starts the reader, so it has no first-use
+  wait. Measured: a digital report with a table read in under a second,
+  table and headings kept; the Hebrew and Korean fixtures read as written.
+- The extension's OCR'd pages are still mended against the PDF's text.
+
 ## 7. Out of scope (now)
 
 - Several pictures into one document (photos of a book's pages): the likely
@@ -271,7 +299,11 @@ None of this is built now.
   `--language` is the way out on the CLI. The app does not ask (rule 3).
 - **First use is slow:** 40–60 s the first time a language's reader loads on a
   Mac, then about 0.3 s a page. The Working clock covers it honestly. Nothing
-  claims to know it is a first run.
+  claims to know it is a first run. A PDF read wholly from its own text (§6.1)
+  never waits. esc during the wait kills the helper and writes nothing
+  (checked 2026-11-19 on a 40-page scan, mid-read). An agent's read
+  (`forge_read_text`, or `forge_transcribe` on a picture or PDF) stops after
+  10 minutes with the tool error "Reading text stopped after 10 minutes."
 
 ## 9. Spike (2026-10-23, Apple silicon, macOS 27; throwaway code in /tmp/forge-ocr)
 

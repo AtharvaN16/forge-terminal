@@ -49,6 +49,22 @@ transcript, Apple's on-device model writes the notes.
 - **The language is the Mac's own**; another is `--language` on the CLI. Apple's
   public Speech API cannot detect the spoken language, and a step would cost
   everyone a ↵ to serve a few.
+  *2026-11-19 (QA 05 #4):* the app now has it too, as a pill rather than a
+  step: on the highlighted **Format** row, ` ‹ English (US) › ` before the
+  default tag, stepped with ←→ (key row `←→ language`). Format is the one
+  step every recording passes, Apple Intelligence on or off (Transcribe to
+  is skipped when it is off, and its rows already carry Detail). It lists
+  every locale the helper's `status` reports (`locales`), named in English,
+  the region only where a language has several; it opens on the Mac's own
+  language, which asks the helper nothing new, and is not remembered, as
+  Detail is not. Whisper's helper names no languages, so it has no pill.
+- **Notes only for checked languages** (2026-11-19, QA 05 #4, #5): Hindi
+  notes put the wrong budget in the summary with a right transcript, and a
+  French talk heard as English got a confident summary of nonsense. Notes are
+  written only for languages checked to summarise reliably — English, for now
+  (`NOTES_LANGUAGES`); any other gets the transcript alone, with no new text.
+  MCP's `forge_transcribe` says so in `structuredContent`:
+  `{ path, notes: null, notesSkipped: 'language' | 'too-short' | 'off' | 'unsupported' }`.
 - **Detail** (added 2026-10-19): on All and Notes the highlighted row carries a
   pill at its far end, Brief / Standard / Detailed, stepped with ←→ (CLI
   `--detail`). Brief: 3 points per part, a 1–2 sentence summary. Standard: what
@@ -97,7 +113,7 @@ it. Tests use a fake helper through `FORGE_TRANSCRIBE_HELPER`.
 Every line on stdout is one JSON object.
 
 - `forge-transcribe status [--locale <id>]` →
-  `{"ok":true,"speech":bool,"locale":"en-US","notes":"available"|"off"|"unsupported"}`
+  `{"ok":true,"speech":bool,"locale":"en-US","locales":["en_GB","en_US",…],"notes":"available"|"off"|"unsupported"}`
 - `forge-transcribe probe <file>` →
   `{"ok":true,"seconds":3717.0,"sound":true}`
 - `forge-transcribe render <html> <out> --as docx|pdf` → `{"ok":true}`: AppKit
@@ -155,8 +171,7 @@ Prints the same `✓ name` line as convert; refusals as the other commands do.
 
 ## 5. Out of scope
 
-Subtitles; summaries in other formats; playlists; live streams; choosing the
-language in the app; Windows.
+Subtitles; summaries in other formats; playlists; live streams; Windows.
 
 ## 6. Build order
 

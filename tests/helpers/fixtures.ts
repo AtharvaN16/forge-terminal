@@ -358,6 +358,57 @@ export async function makeTextPdf(
   return path
 }
 
+/**
+ * A digital report, as a word processor saves one: a title, a heading, a
+ * paragraph over two lines, a table of three columns and a bulleted list, all
+ * real text. `scan` adds a second page that is a picture, its only text a
+ * page number stamped on it.
+ */
+export async function makeReportPdf(
+  dir: string,
+  name: string,
+  opts: { scan?: boolean } = {},
+): Promise<string> {
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold)
+  const page = doc.addPage([595, 842])
+  const text = (t: string, x: number, y: number, size: number, f = font) =>
+    page.drawText(t, { x, y, size, font: f })
+  text('Quarterly Field Report', 50, 780, 24, bold)
+  text('Water levels', 50, 740, 16, bold)
+  text('The river rose this spring, well above the line of the', 50, 715, 11)
+  text('last ten years, and stayed there until June.', 50, 701, 11)
+  const rows = [
+    ['Item', 'Qty', 'Price'],
+    ['Elbow joint', '8', '£50.40'],
+    ['Solder', '1', '£1.15'],
+    ['Labour', '3', '£135.00'],
+  ]
+  rows.forEach((row, i) => {
+    row.forEach((cell, k) => {
+      text(cell, [50, 250, 400][k] ?? 50, 660 - i * 16, 11)
+    })
+  })
+  text('Contact the office:', 50, 580, 11)
+  text('• By phone', 50, 562, 11)
+  text('• By post', 50, 548, 11)
+  if (opts.scan) {
+    const picture = doc.addPage([595, 842])
+    const png = await sharp({
+      create: { width: 60, height: 80, channels: 3, background: '#ffffff' },
+    })
+      .png()
+      .toBuffer()
+    picture.drawImage(await doc.embedPng(png), { x: 0, y: 0, width: 595, height: 842 })
+    // A scanner's stamp: real text, on a page that is still a picture.
+    picture.drawText('Page 2', { x: 280, y: 20, size: 9, font })
+  }
+  const path = join(dir, name)
+  await writeFile(path, await doc.save())
+  return path
+}
+
 /** Page `n` of a marked document is `MARK_BASE + mark` points wide. */
 const MARK_BASE = 600
 
