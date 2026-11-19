@@ -458,7 +458,6 @@ export function WatchFlow({
 
   /** Converts (or compresses) every file, lists what became of each, then watches a folder. */
   const run = async (to: string, existing: Existing) => {
-    onSaved?.(to)
     setStep('converting')
     const startedAt = Date.now()
     setWork({ done: 0, total: 0, label: 'Reading', at: startedAt })
@@ -494,6 +493,8 @@ export function WatchFlow({
     })
     stop.current = undefined
     const results = done.outcome.results
+    // Last saved is where a file went: a batch stopped before any did saved nothing.
+    if (results.length > 0) onSaved?.(to)
     // Stopped by esc: whoever pressed it is here.
     if (!done.outcome.cancelled) {
       const { refusals, failures } = done.outcome

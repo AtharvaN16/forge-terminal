@@ -119,6 +119,32 @@ describe('Save as, in the flow', () => {
     }
   }, 20_000)
 
+  it('does not remember a folder nothing was written to (QA 06 #6)', async () => {
+    const saved = process.env.XDG_CONFIG_HOME
+    process.env.XDG_CONFIG_HOME = await makeTempDir()
+    try {
+      const { app, dir } = await atSaveAs()
+      await makeJpeg(dir, 'test.jpg')
+      app.stdin.write(ENTER)
+      await waitFor(() => plain(app.lastFrame()).includes('test.jpg already exists'))
+      await settle(300)
+      app.stdin.write(DOWN)
+      await settle()
+      app.stdin.write(DOWN)
+      await settle()
+      app.stdin.write(ENTER) // Cancel: nothing written
+      await waitFor(() => lines(app.lastFrame()).includes('  Save as'))
+      await settle(300)
+      const path = join(process.env.XDG_CONFIG_HOME ?? '', 'forge', 'config.json')
+      const config = existsSync(path) ? JSON.parse(await readFile(path, 'utf8')) : {}
+      expect(await readdir(dir)).not.toContain('test (1).jpg')
+      expect(config.lastOutput).toBeUndefined()
+    } finally {
+      if (saved === undefined) delete process.env.XDG_CONFIG_HOME
+      else process.env.XDG_CONFIG_HOME = saved
+    }
+  }, 20_000)
+
   it('tags the folder the last file went to, when it is not the default', async () => {
     const dir = await makeTempDir()
     const elsewhere = join(dir, 'projects')

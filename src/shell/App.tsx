@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { Box, type DOMElement, type Key, Static, useApp, useStdout } from 'ink'
 import {
   type ReactNode,
@@ -3541,6 +3541,23 @@ export function App({
     setLivePrefs((p) => ({ ...p, lastOutput: folder }))
     savePreferences({ lastOutput: folder }).catch(() => {})
   }
+  /**
+   * The folder Save as was answered with, remembered once a file is written
+   * there: a run stopped, refused or failed wrote nothing, so is not "last saved".
+   */
+  const savingTo = useRef<string | undefined>(undefined)
+  const rememberOnceWritten = (folder: string) => {
+    savingTo.current = folder
+  }
+  useEffect(() => {
+    const folder = savingTo.current
+    if (!lastResult || folder === undefined) return
+    savingTo.current = undefined
+    const inside = (p: string) => p === folder || p.startsWith(`${folder}${sep}`)
+    if (!lastResult.job.outputs.some((o) => inside(dirname(o)))) return
+    setLivePrefs((p) => ({ ...p, lastOutput: folder }))
+    savePreferences({ lastOutput: folder }).catch(() => {})
+  }, [lastResult])
 
   /** tab on transcribe's Format: the format it opens on from now on. The tag moving says so. */
   const makeFormatDefault = (format: Output) => {
@@ -3722,7 +3739,7 @@ export function App({
     // Not read by the action, which is always handed the destination
     // directly; kept for the header bar's trail.
     setValues((v) => ({ ...v, destination }))
-    rememberSaved(destination)
+    rememberOnceWritten(destination)
 
     const proposal = proposalFor(source, values, destination)
     if (proposal.fixedName) {
@@ -6244,7 +6261,7 @@ export function App({
                 onHandoff={handoffFromPdf}
                 onTrail={setPdfTrailNow}
                 onMakeDefault={makeDefault}
-                onSaved={rememberSaved}
+                onSaved={rememberOnceWritten}
               />
             ) : null}
 
