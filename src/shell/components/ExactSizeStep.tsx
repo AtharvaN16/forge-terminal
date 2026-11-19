@@ -89,23 +89,28 @@ export function ExactSizeStep({
     return { spec, size: resizedSize(from, spec) }
   }
 
+  const submit = () => {
+    const a = asked(pair.current)
+    if (a && !overLimit(a.size)) onSubmit(a.spec)
+  }
+
   useKeys((input, key) => {
     const p = pair.current
     if (key.escape) return onCancel()
     if (key.tab) return set({ ...p, focus: p.focus === 'width' ? 'height' : 'width', fresh: true })
-    if (key.return) {
-      const a = asked(p)
-      if (a && !overLimit(a.size)) onSubmit(a.spec)
-      return
-    }
+    if (key.return) return submit()
     const side = p.focus
     if (key.backspace || key.delete) {
       return set(typedInto(p, side, p.fresh ? '' : p[side].slice(0, -1)))
     }
-    if (/^\d+$/.test(input)) {
-      const value = (p.fresh ? input : p[side] + input).replace(/^0+(?=\d)/, '')
+    // Typed fast, the digits and their ↵ arrive as one input ("100\r").
+    const at = input.search(/[\r\n]/)
+    const digits = at === -1 ? input : input.slice(0, at)
+    if (/^\d+$/.test(digits)) {
+      const value = (p.fresh ? digits : p[side] + digits).replace(/^0+(?=\d)/, '')
       if (value.length <= MOST_DIGITS) set(typedInto(p, side, value))
     }
+    if (at !== -1 && /^\d*$/.test(digits)) submit()
   })
 
   const p = pair.current

@@ -172,6 +172,10 @@ function fromLine(line: string): NamedColour | undefined {
     const c = named(s.slice(0, at).trim(), s.slice(at + 1).trim())
     if (c?.name) return c
   }
+  // A line that is one colour, "burnt umber" among them, is that colour, as
+  // the colour box reads it, not the name "burnt" and the colour umber.
+  const alone = named('', s)
+  if (alone) return { ...alone, name: alone.hex }
   // Spaces: the name is everything before the colour, or after it.
   const words = s.split(/\s+/)
   for (let i = 1; i < words.length; i++) {
@@ -182,8 +186,22 @@ function fromLine(line: string): NamedColour | undefined {
     const c = named(words.slice(i).join(' '), words.slice(0, i).join(' '))
     if (c) return c
   }
-  const alone = named('', s)
-  return alone ? { ...alone, name: alone.hex } : undefined
+  return undefined
+}
+
+/**
+ * A line led by a hex, read or not: `#`, then one to eight letters or digits
+ * that are all hex digits, or are as many as a hex has (3, 4, 6 or 8), or
+ * hold a digit. `#12345` and `#ggg` are colours typed wrong; `# Brand`,
+ * `#Colours` and `#Brand colours` are headings.
+ */
+function looksLikeHex(line: string): boolean {
+  const first = line.split(/\s+/)[0] as string
+  if (parseColour(first)) return true
+  const m = /^#([0-9a-z]{1,8})$/i.exec(first)
+  if (!m) return false
+  const body = m[1] as string
+  return /^[0-9a-f]+$/i.test(body) || [3, 4, 6, 8].includes(body.length) || /\d/.test(body)
 }
 
 function fromLines(lines: string[]): ColourList {
@@ -220,8 +238,8 @@ function fromLines(lines: string[]): ColourList {
       else if (meantAsColour(prop[2] as string)) out.bad.push(`--${prop[1]}: ${prop[2]}`)
       continue
     }
-    // `# heading` is a comment; `#f8f1e6 …` is a colour.
-    if (line.startsWith('#') && !parseColour(line.split(/\s+/)[0] as string)) continue
+    // `# heading` is a comment; `#f8f1e6 …` is a colour, and `#12345` a mistyped one.
+    if (line.startsWith('#') && !looksLikeHex(line)) continue
     const c = fromLine(line)
     if (c) out.colours.push(c)
     else out.bad.push(line)

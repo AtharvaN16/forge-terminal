@@ -5,7 +5,6 @@ import { writeAtomic } from '../core/atomic.js'
 import {
   fileNotFound,
   isForgeError,
-  linkUnavailable,
   noText,
   outputExists,
   renderError,
@@ -17,7 +16,7 @@ import {
 import type { Finished } from '../core/finish-notice.js'
 import { sniffKind } from '../core/folder.js'
 import { looksLikeDirectory } from '../core/output-path.js'
-import { readLink } from '../core/transcribe/links.js'
+import { linkRefusal, readLink } from '../core/transcribe/links.js'
 import {
   clock,
   fileStem,
@@ -168,13 +167,10 @@ export async function runTranscribeCommand(
   io: TranscribeIo,
 ): Promise<0 | 1> {
   try {
-    const link = readLink(intent.input)
-    if (link?.kind === 'playlist') {
-      throw linkUnavailable('This is a playlist.', undefined, {
-        hint: "Pass one video's link.",
-        shellHint: "Paste one video's link.",
-      })
-    }
+    const found = readLink(intent.input)
+    const refused = linkRefusal(found)
+    if (refused) throw refused
+    const link = found?.kind === 'video' ? found : undefined
     let source: string
     let origin: { title: string; from: string }
     let output: string

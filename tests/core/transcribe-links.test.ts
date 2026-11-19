@@ -43,14 +43,24 @@ describe('readLink', () => {
     })
   })
 
+  it.each([['/Users/me/talk.mp4'], ['talk.mp4'], ['example.com'], ['']])(
+    'does not read %s as a link',
+    (text) => {
+      expect(readLink(text)).toBeUndefined()
+    },
+  )
+
+  // A link that names no video is a link still, not a file name (05 #15).
   it.each([
-    ['/Users/me/talk.mp4'],
     ['https://vimeo.com/76979871'],
+    ['https://example.com/video.mp4'],
+    ['HTTP://example.com/talk.m4a'],
+    ['https://youtube.com/watch'],
     ['https://www.youtube.com/@RSAorg'],
     ['https://www.youtube.com/watch?v=short'],
     ['https://notyoutube.com/watch?v=jNQXAC9IVRw'],
-    [''],
-  ])('does not read %s as a YouTube link', (text) => {
-    expect(readLink(text)).toBeUndefined()
+    ['youtube.com/watch'],
+  ])('reads %s as a link to no video', (text) => {
+    expect(readLink(text)).toEqual({ kind: 'other' })
   })
 })

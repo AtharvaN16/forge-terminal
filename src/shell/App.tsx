@@ -44,7 +44,6 @@ import {
   ffmpegInstall,
   ffmpegMissing,
   isForgeError,
-  linkUnavailable,
   readUnavailable,
   unexpectedError,
   unsupportedCompress,
@@ -60,7 +59,7 @@ import { uniqueOutputPath } from '../core/output-path.js'
 import type { Preset } from '../core/preset.js'
 import type { InputFailure } from '../core/resolve.js'
 import { type Suggestion, suggestFormat } from '../core/suggest.js'
-import { readLink } from '../core/transcribe/links.js'
+import { linkRefusal, readLink } from '../core/transcribe/links.js'
 import type { Output } from '../core/transcribe/output.js'
 import { pageSource } from '../core/transcribe/page-source.js'
 import type {
@@ -1486,17 +1485,13 @@ export function App({
       // on home comes after a read; this one waits a tick.
       await Promise.resolve()
       setHomeError(undefined)
-      const link = readLink(text)
-      if (link?.kind === 'playlist') {
-        refuseOnHome(
-          linkUnavailable('This is a playlist.', undefined, {
-            hint: "Pass one video's link.",
-            shellHint: "Paste one video's link.",
-          }),
-          text,
-        )
+      const found = readLink(text)
+      const refused = linkRefusal(found)
+      if (refused) {
+        refuseOnHome(refused, text)
         return
       }
+      const link = found?.kind === 'video' ? found : undefined
       letGoTranscribing()
       if (link === undefined) {
         try {

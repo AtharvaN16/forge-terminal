@@ -148,6 +148,27 @@ describe('readColourList', () => {
       expect(out.bad).toEqual(['accent to be decided', 'line #12'])
     })
 
+    it('reads a line that is one colour name of several words as that colour (05 #8)', () => {
+      // As the Scale field reads it: not the name "burnt" and the colour umber.
+      expect(pairs('burnt umber\ndark red\nlight blue\n')).toEqual([
+        ['#A0450E', '#A0450E'],
+        ['#8B0000', '#8B0000'],
+        ['#ADD8E6', '#ADD8E6'],
+      ])
+      // A name before a colour of several words still reads as both.
+      expect(pairs('brand burnt umber\n')).toEqual([['brand', '#A0450E']])
+    })
+
+    it('lists a mistyped hex on its own line, not as a comment (05 #10)', () => {
+      const out = readColourList('#abc\n#12345\n#ggg\n#1234567 brand\n')
+      expect(out.colours.map((c) => c.hex)).toEqual(['#AABBCC'])
+      expect(out.bad).toEqual(['#12345', '#ggg', '#1234567 brand'])
+      // Headings stay comments, with or without a space after the #.
+      expect(readColourList('# Brand\n## Greys\n#Colours\n#Brand colours\nbg #fff\n').bad).toEqual(
+        [],
+      )
+    })
+
     it('keeps a see-through colour see-through', () => {
       const [c] = readColourList('scrim #00000080\n').colours
       expect(c?.hex).toBe('#000000')

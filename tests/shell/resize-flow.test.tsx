@@ -128,8 +128,8 @@ describe('Trim edges and Resize in Edit', () => {
 
     await press('#')
     await until(() => frame().includes('Exact size'))
-    for (const d of '100') await press(d)
-    await press(ENTER)
+    // Typed fast, the digits and ↵ reach the app as one read.
+    await press(`100${ENTER}`)
     await until(() => frame().includes('Save as'))
     expect(frame()).toContain('photo-100x75')
 

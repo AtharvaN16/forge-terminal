@@ -48,6 +48,42 @@ describe('parseColour: rgb()', () => {
   })
 })
 
+// Exact rounding, done in whole numbers: n/d to the nearest whole, halves up.
+const nearest = (n: number, d: number) => Math.floor((2 * n + d) / (2 * d))
+
+describe('parseColour: percentages round as browsers round (05 #9)', () => {
+  it('reads rgb(100%, 50%, 0%) as #FF8000, not #FF7F00', () => {
+    expect(hex('rgb(100%, 50%, 0%)')).toBe('#FF8000')
+  })
+
+  it('rounds every whole rgb() percentage exactly', () => {
+    for (let p = 0; p <= 100; p++) {
+      expect(parseColour(`rgb(${p}% 0% 0%)`)?.rgb.r, `${p}%`).toBe(nearest(p * 255, 100))
+    }
+  })
+
+  it('rounds hsl() exactly where the true value is a half', () => {
+    expect(hex('hsl(0 75% 40%)')).toBe('#B31A1A')
+    // Every whole hue in steps of 5, saturation and lightness: the exact
+    // channel is 255 * (L*3000 - S*min(L, 100-L)*X) / 300000, X in thirtieths.
+    for (let h = 0; h < 360; h += 5) {
+      for (let S = 0; S <= 100; S += 1) {
+        for (let L = 0; L <= 100; L += 1) {
+          const got = parseColour(`hsl(${h} ${S}% ${L}%)`)?.rgb
+          const want = [0, 8, 4].map((n) => {
+            const k = (30 * n + h) % 360
+            const X = Math.max(-30, Math.min(k - 90, 270 - k, 30))
+            return nearest(255 * (L * 3000 - S * Math.min(L, 100 - L) * X), 300000)
+          })
+          if (got?.r !== want[0] || got?.g !== want[1] || got?.b !== want[2]) {
+            expect(got, `hsl(${h} ${S}% ${L}%)`).toEqual({ r: want[0], g: want[1], b: want[2] })
+          }
+        }
+      }
+    }
+  })
+})
+
 describe('parseColour: hsl()', () => {
   it('reads a bare hue, deg, turn and rad', () => {
     expect(hex('hsl(230 97% 69%)')).toBe(hex('hsl(230deg, 97%, 69%)'))

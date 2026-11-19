@@ -54,9 +54,16 @@ function alphaOf(t: Num): number | undefined {
   return t.unit === '' ? within(t.n, 0, 1) : undefined
 }
 
+/**
+ * 0–1 to a whole byte. The product is snapped to a millionth first, so float
+ * noise cannot tip an exact half the wrong way: 50% is 127.5, and 50 * 2.55
+ * is 127.49999999999999.
+ */
+const byte = (v: number) => Math.round(Math.round(v * 255 * 1e6) / 1e6)
+
 /** 0–255, or a percentage of it. */
 function channel(t: Num): number | undefined {
-  if (t.unit === '%') return within(t.n, 0, 100) === undefined ? undefined : Math.round(t.n * 2.55)
+  if (t.unit === '%') return within(t.n, 0, 100) === undefined ? undefined : byte(t.n / 100)
   return t.unit === '' && within(t.n, 0, 255) !== undefined ? Math.round(t.n) : undefined
 }
 
@@ -118,7 +125,7 @@ function hslToRgb(h: number, s: number, l: number): Rgb {
     const k = (n + h / 30) % 12
     return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))
   }
-  return { r: Math.round(f(0) * 255), g: Math.round(f(8) * 255), b: Math.round(f(4) * 255) }
+  return { r: byte(f(0)), g: byte(f(8)), b: byte(f(4)) }
 }
 
 function functional(s: string): Parsed | undefined {
