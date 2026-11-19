@@ -105,6 +105,31 @@ describe('forge transcribe <file>', () => {
     expect(await argv(fake.dir)).toEqual(['run', input, '--notes'])
   })
 
+  it('writes nothing for a recording with no speech, and says so (QA 09 #1)', async () => {
+    const fake = await fakeTranscribeHelper({
+      status: { lines: [{ ok: true, speech: true, locale: 'en_US', notes: 'available' }] },
+      run: {
+        lines: [
+          {
+            ...RESULT,
+            seconds: 3,
+            segments: [],
+            notes: { summary: 'The talk discusses collaboration.', parts: [] },
+          },
+        ],
+      },
+    })
+    process.env.FORGE_TRANSCRIBE_HELPER = fake.path
+    const dir = await makeTempDir()
+    const input = join(dir, 'tone.mp4')
+    await writeFile(input, MP4)
+    const { code, out, err } = await run(intent(input))
+    expect(code).toBe(1)
+    expect(out).toEqual([])
+    expect(err[0]).toBe('✕ No speech found')
+    expect(existsSync(join(dir, 'tone.md'))).toBe(false)
+  })
+
   it('says how it ended, for the notice a long run posts', async () => {
     const { dir, input } = await setUp()
     const ended: unknown[] = []

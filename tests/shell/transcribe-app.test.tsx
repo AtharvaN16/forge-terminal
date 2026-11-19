@@ -267,6 +267,31 @@ describe('transcribe, from ↵ to Done', () => {
     expect(md).toContain('### Milk · 1:10')
   }, 40_000)
 
+  it('says no speech was found, writing nothing, for a recording with no words (QA 09 #1)', async () => {
+    const { app, out } = await staged('available', {
+      run: [
+        {
+          ...RESULT,
+          segments: [],
+          notes: { summary: 'The talk discusses collaboration.', parts: [] },
+        },
+      ],
+    })
+    app.stdin.write(ENTER)
+    await until(() => frame(app).includes('Transcribe to'))
+    await settle()
+    app.stdin.write(ENTER)
+    await until(() => frame(app).includes('Markdown'))
+    await settle()
+    app.stdin.write(ENTER)
+    await until(() => frame(app).includes('Save as'))
+    await settle()
+    app.stdin.write(ENTER)
+    await until(() => frame(app).includes('No speech found in talk.mp4'))
+    expect(frame(app)).not.toContain('collaboration')
+    expect(existsSync(join(out, 'talk.md'))).toBe(false)
+  }, 40_000)
+
   it('leaves Done for home with ↵ on Home, after ←→, and with esc', async () => {
     for (const leave of [[`${ESC}[D`, RIGHT, ENTER], [ESC]]) {
       const { app } = await staged()

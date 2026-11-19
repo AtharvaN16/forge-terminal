@@ -27,6 +27,7 @@ import {
   type ForgeError,
   languageUnsupported,
   noSound,
+  noSpeech,
   readUnavailable,
   transcribeUnavailable,
   untranscribable,
@@ -570,10 +571,13 @@ async function transcribeWith(
       if (e) opts.onEvent?.(e)
     },
   })
+  const segments = (r.segments ?? []) as Transcription['segments']
+  // Nothing was said (a tone, silence): no transcript, and no summary of nothing to keep.
+  if (!segments.some((s) => /\S/.test(s.text))) throw noSpeech(path)
   return {
     locale: String(r.locale),
     seconds: Number(r.seconds),
-    segments: r.segments as Transcription['segments'],
+    segments,
     ...(r.notes ? { notes: r.notes as NonNullable<Transcription['notes']> } : {}),
   }
 }

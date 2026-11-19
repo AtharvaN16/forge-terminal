@@ -64,6 +64,7 @@ export type ErrorCode =
   | 'transcribe-unavailable'
   | 'read-unavailable'
   | 'no-text'
+  | 'no-speech'
   | 'link-unavailable'
   | 'unexpected'
 
@@ -1328,6 +1329,17 @@ export function noText(path: string): ForgeError {
     title: 'No text found',
     detail: `No text found in ${name}`,
     short: `No text found in ${name}`,
+  })
+}
+
+/** The recogniser heard no words (a tone, silence): nothing is written, as with `noText`. */
+export function noSpeech(path: string): ForgeError {
+  const name = displayName(path)
+  return new ForgeError({
+    code: 'no-speech',
+    title: 'No speech found',
+    detail: `No speech found in ${name}`,
+    short: `No speech found in ${name}`,
   })
 }
 
