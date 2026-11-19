@@ -365,7 +365,13 @@ export function KeyRow({
             <Text
               backgroundColor={capped ? palette.keycapBg : undefined}
               color={colourProp(
-                isDown(key) ? palette.brand : off.includes(key) ? palette.border : palette.fg,
+                isDown(key)
+                  ? palette.brand
+                  : off.includes(key)
+                    ? palette.border
+                    : capped
+                      ? (palette.keycapFg ?? palette.fg)
+                      : palette.fg,
               )}
               bold={!off.includes(key) || isDown(key)}
               // No fill to colour: without colour the key is reversed instead.

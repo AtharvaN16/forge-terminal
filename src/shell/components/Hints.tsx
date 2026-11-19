@@ -11,7 +11,7 @@ import { colourProp } from '../theme.js'
  *
  * The key is not drawn in `accent` any more. `accent` follows the mode now
  * (see `modePalette`), and a key is the same key in every mode. Where there
- * is no fill to draw on — the first-run palette, `NO_COLOR` — the key is
+ * is no fill to draw on — `NO_COLOR`, a palette without one — the key is
  * bracketed instead, so it still reads as a key in monochrome.
  */
 export function Hints({
@@ -34,7 +34,11 @@ export function Hints({
         <Box key={key} flexShrink={0}>
           <Text>
             {capped ? (
-              <Text backgroundColor={palette.keycapBg} color={colourProp(palette.fg)} bold>
+              <Text
+                backgroundColor={palette.keycapBg}
+                color={colourProp(palette.keycapFg ?? palette.fg)}
+                bold
+              >
                 {` ${key} `}
               </Text>
             ) : (
