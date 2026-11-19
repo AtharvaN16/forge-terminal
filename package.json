@@ -1,15 +1,11 @@
 {
   "name": "forge-terminal",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "description": "A terminal-native file converter for macOS, Windows and Linux",
   "whatsNew": [
     {
-      "title": "Agents hear recordings",
-      "text": "AI agents using Forge can now get the notes and transcript of a video, sound file or YouTube link, made on your computer."
-    },
-    {
-      "title": "Agents read pictures",
-      "text": "Agents can also get the text in a picture, screenshot, scan or PDF, with headings, lists and tables kept."
+      "title": "Works with any agent",
+      "text": "Agents on Gemini, Codex and other AI tools can now use Forge. Before, Gemini refused every request once Forge was set up."
     }
   ],
   "keywords": [
