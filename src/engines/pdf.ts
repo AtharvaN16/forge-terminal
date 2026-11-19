@@ -234,8 +234,25 @@ async function merge(
   const pdfLib = await loadPdfLib()
   const out = await pdfLib.PDFDocument.create()
 
+  const warnings: Warning[] = []
   for (const source of job.sources) {
     onPhase({ phase: 'reading' })
+    // A picture is one page, sized to it, as `imageToPdf` makes it — so
+    // `forge *.jpg --merge` is one PDF without a PDF per picture first.
+    if (source.kind === 'image') {
+      if (source.frames > 1) {
+        warnings.push({
+          code: 'animation-flattened',
+          message:
+            `${displayName(source.path)} has ${source.frames} frames, and ` +
+            `${FORMATS.pdf.label} cannot animate. Only the first frame was merged.`,
+        })
+      }
+      const embedded = await embedBytes(out, source, await readFile(source.path))
+      const page = out.addPage([embedded.width, embedded.height])
+      page.drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height })
+      continue
+    }
     const src = await load(source.path)
     const pages = await out.copyPages(src, src.getPageIndices())
     for (const page of pages) out.addPage(page)
@@ -244,7 +261,7 @@ async function merge(
   onPhase({ phase: 'writing' })
   const bytes = await out.save()
   const outputBytes = await writeAtomic(job.outputs[0], bytes)
-  return { job, outputBytes, warnings: [] }
+  return { job, outputBytes, warnings }
 }
 
 /**

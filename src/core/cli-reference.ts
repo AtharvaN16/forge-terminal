@@ -128,7 +128,7 @@ export const CLI_TABS: CliTab[] = [
   {
     name: 'PDF',
     items: [
-      { name: '--merge', does: 'combine PDFs into one', ex: 'forge a.pdf b.pdf --merge' },
+      { name: '--merge', does: 'combine PDFs or images into one', ex: 'forge a.pdf b.pdf --merge' },
       {
         name: '--split <mode>',
         does: 'every-page, every=N or at=N,N',

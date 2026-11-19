@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parseArgs } from '../../src/cli/args.js'
 import { execute } from '../../src/cli/execute.js'
 import { unsupportedOperation } from '../../src/core/errors.js'
-import { makeJpeg, makePdf, makePng, makeTempDir } from '../helpers/fixtures.js'
+import { makeDocx, makeJpeg, makePdf, makePng, makeTempDir } from '../helpers/fixtures.js'
 
 /**
  * What src/index.ts does with an argv. Anything parseArgs throws (other than
@@ -25,6 +25,7 @@ interface Fixtures {
   png: string
   pdf3: string
   pdf1: string
+  docx: string
   ghost: string
 }
 
@@ -47,6 +48,7 @@ async function fixtures(): Promise<Fixtures> {
     png: await makePng(dir, 'b.png'),
     pdf3: await makePdf(dir, 'three.pdf', 3),
     pdf1: await makePdf(dir, 'one.pdf', 1),
+    docx: await makeDocx(dir, 'w.docx'),
     ghost: join(dir, 'ghost.jpg'),
   }
 }
@@ -79,7 +81,11 @@ const CASES: { name: string; argv: (f: Fixtures) => string[]; code: 0 | 1 | 2 }[
   { name: 'a target this file cannot become', argv: (f) => [f.jpg, '--to', 'heic'], code: 1 },
   // A 40×20 flat JPEG asked for 100 only grows: /compress writes nothing.
   { name: 'compressing a file that would grow', argv: (f) => [f.jpg, '--quality', '100'], code: 1 },
-  { name: 'merging something that is not a PDF', argv: (f) => [f.jpg, f.pdf3, '--merge'], code: 1 },
+  {
+    name: 'merging something that is neither a PDF nor an image',
+    argv: (f) => [f.docx, f.pdf3, '--merge'],
+    code: 1,
+  },
   { name: 'merging a single PDF', argv: (f) => [f.pdf3, '--merge'], code: 1 },
   { name: 'splitting a one-page PDF', argv: (f) => [f.pdf1, '--split', 'every-page'], code: 1 },
   { name: 'a split point past the last page', argv: (f) => [f.pdf3, '--split', 'at=9'], code: 1 },
@@ -104,9 +110,10 @@ describe('exit codes (spec §3.4)', () => {
 
   it('reports a page operation that does not fit the files on stderr, not by throwing', async () => {
     const f = await fixtures()
-    const out = await execute(parseArgs([f.jpg, f.pdf3, '--merge']))
+    // A picture merges since QA 05 #3; a Word file still does not.
+    const out = await execute(parseArgs([f.docx, f.pdf3, '--merge']))
     expect(out.stdout).toEqual([])
-    expect(out.stderr.join('\n')).toContain('PDFs only')
+    expect(out.stderr.join('\n')).toContain('PDFs and images only')
   })
 })
 

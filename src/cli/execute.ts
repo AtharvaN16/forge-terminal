@@ -6,6 +6,7 @@ import {
 } from '../core/actions/extension.js'
 import { ACTIONS, compressAction, convertAction, unavailableReason } from '../core/actions/index.js'
 import { planMediaEdit } from '../core/actions/media.js'
+import { mergesToPdf } from '../core/actions/merge.js'
 import { planEdit } from '../core/actions/resize.js'
 import { everyNCuts, everyPageCuts } from '../core/actions/split.js'
 import { formatMatrix, rasterises } from '../core/capabilities.js'
@@ -411,8 +412,15 @@ async function runPageOp(intent: PageOpIntent): Promise<RunReport> {
    * different file (spec §3.4).
    */
   const first = resolved.sources[0]?.path ?? ''
-  if (!action.appliesTo(resolved.sources)) {
-    const reason = unavailableReason(action, resolved.sources) ?? 'not available for these files'
+  // --merge takes pictures as well as PDFs, a page each; the hub's Merge
+  // does not (see `mergesToPdf`).
+  const merging = intent.action === 'merge'
+  if (merging ? !mergesToPdf(resolved.sources) : !action.appliesTo(resolved.sources)) {
+    const reason = merging
+      ? resolved.sources.length < 2
+        ? 'needs 2+ files'
+        : 'PDFs and images only'
+      : (unavailableReason(action, resolved.sources) ?? 'not available for these files')
     return nothingRan('pageop', [
       ...resolved.failures,
       { path: first, error: unsupportedOperation(intent.action, reason) },

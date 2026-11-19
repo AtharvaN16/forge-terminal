@@ -90,9 +90,9 @@ describe('--json for conversions', () => {
 
   it('reports a page operation that does not fit as a failure, exit 1', async () => {
     const dir = await makeTempDir()
-    const jpg = await makeJpeg(dir, 'a.jpg')
+    // A single PDF: merge needs two (a picture beside a PDF merges now).
     const pdf = await makePdf(dir, 'b.pdf', 2)
-    const { exitCode, doc } = await jsonOf([jpg, pdf, '--merge'])
+    const { exitCode, doc } = await jsonOf([pdf, '--merge'])
     assertRunShape(doc)
     expect(exitCode).toBe(1)
     expect(doc.failures[0]?.code).toBe('unsupported-operation')
