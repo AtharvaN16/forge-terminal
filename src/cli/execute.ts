@@ -45,6 +45,7 @@ import type {
   ImageInfo,
   Job,
   MediaInfo,
+  MediaOptions,
   SourceInfo,
 } from '../core/types.js'
 import { openPdf } from '../engines/pdfium.js'
@@ -567,7 +568,11 @@ async function runExtensionOp(intent: ExtensionOpIntent, opts: ExecuteOptions): 
       refused.push({
         path: source.path,
         error: unsupportedOperation(
-          intent.op,
+          intent.op === 'remove-background'
+            ? 'remove the background of'
+            : intent.scale === 1
+              ? 'sharpen'
+              : 'boost',
           'it works on images, not documents',
           'Try an image such as a JPEG, PNG, WebP or HEIC file.',
         ),
@@ -618,6 +623,13 @@ async function runExtensionOp(intent: ExtensionOpIntent, opts: ExecuteOptions): 
  * engine places a box-less crop by attention, and refuses an over-limit size,
  * an empty trim or crop and an animated trim or crop per file at run time.
  */
+/** The verb a refused media edit's title uses: cut or mute when that is all it asked, edit otherwise. */
+function mediaVerb(media: MediaOptions | undefined): string {
+  const asked = Object.keys(media ?? {})
+  if (asked.length === 1 && (asked[0] === 'cut' || asked[0] === 'mute')) return asked[0]
+  return 'edit'
+}
+
 async function runEdit(intent: EditIntent, opts: ExecuteOptions): Promise<RunReport> {
   const what = intent.crop !== undefined ? 'crop' : intent.resize !== undefined ? 'resize' : 'trim'
   // Before anything is read: the CLI and MCP both come through here.
@@ -634,7 +646,7 @@ async function runEdit(intent: EditIntent, opts: ExecuteOptions): Promise<RunRep
       refused.push({
         path: source.path,
         error: unsupportedOperation(
-          'cut',
+          mediaVerb(intent.media),
           'it works on video and sound, not images',
           'Try a video or sound file, such as a MOV, MP4 or WAV.',
         ),

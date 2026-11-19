@@ -8,6 +8,7 @@ import { normalisePages, parseRanges } from '../pages.js'
 import type { DocumentInfo, Job, SourceInfo } from '../types.js'
 import { answer } from './destination.js'
 import type { Action, OptionSpec } from './index.js'
+import { onePdfReason } from './pdfs.js'
 
 // Page operations are pdf-only — see merge.ts's identical comment.
 const soleDocument = (sources: SourceInfo[]): DocumentInfo | undefined =>
@@ -43,7 +44,7 @@ export const extractAction: Action = {
   verb: 'Extracting',
   hint: 'keep only some pages',
   appliesTo: (sources) => soleDocument(sources) !== undefined,
-  unavailable: () => 'one PDF at a time',
+  unavailable: onePdfReason,
   options: (sources) => {
     const doc = soleDocument(sources)
     if (!doc) return []
@@ -88,7 +89,7 @@ export const deleteAction: Action = {
   verb: 'Deleting',
   hint: 'drop some pages',
   appliesTo: (sources) => soleDocument(sources) !== undefined,
-  unavailable: () => 'one PDF at a time',
+  unavailable: onePdfReason,
   options: (sources) => {
     const doc = soleDocument(sources)
     return doc ? [pagesOption(doc)] : []
