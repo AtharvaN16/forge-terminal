@@ -6412,6 +6412,13 @@ export function App({
                   backToPromptKeepingStage()
                 }}
                 onHandoff={handoffFromPdf}
+                // A folder less a file is no longer the folder whole.
+                onRemove={(path) =>
+                  setStage((s) => ({
+                    sources: s.sources.filter((x) => x.path !== path),
+                    failures: s.failures,
+                  }))
+                }
                 onTrail={setPdfTrailNow}
                 onMakeDefault={makeDefault}
                 onSaved={rememberOnceWritten}

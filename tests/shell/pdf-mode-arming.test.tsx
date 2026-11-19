@@ -84,4 +84,33 @@ describe('/pdf mode arming', () => {
     expect(frame).toContain('a.pdf')
     expect(frame).toContain('b.pdf')
   })
+
+  it('removing files from the merge list takes them off the card too (B5)', async () => {
+    const dir = await makeTempDir()
+    const a = await makePdf(dir, 'a.pdf')
+    const b = await makePdf(dir, 'b.pdf')
+    const app = await armPdfMode(dir)
+    app.stdin.write(a)
+    await settle()
+    app.stdin.write(ENTER)
+    await settle(400)
+    app.stdin.write(ESC)
+    await settle()
+    app.stdin.write(b)
+    await settle()
+    app.stdin.write(ENTER)
+    await settle(400)
+    app.stdin.write(ENTER) // Merge
+    await settle(300)
+    expect(app.lastFrame() ?? '').toContain('Order the files')
+    app.stdin.write('x') // a.pdf goes: one file left
+    await settle(300)
+    const frame = unpaint(app.lastFrame() ?? '')
+    expect(frame).toContain('Choose an operation')
+    expect(frame).toContain('Merge needs at least two files.')
+    expect(frame).not.toContain('left')
+    // The card says what is left: b.pdf, and no a.pdf.
+    expect(frame).toContain('b.pdf')
+    expect(frame).not.toContain('a.pdf')
+  })
 })

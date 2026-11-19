@@ -167,6 +167,8 @@ export interface PdfFlowProps {
   resume?: PdfResume | undefined
   /** Where the conversation is, for the header bar above it, whenever that changes. */
   onTrail?: ((trail: Trail) => void) | undefined
+  /** A file taken off the merge list: App takes it off the stage, so the card counts what is left. */
+  onRemove?: ((path: string) => void) | undefined
 }
 
 /**
@@ -187,6 +189,7 @@ export function PdfFlow({
   onMakeDefault,
   onSaved,
   resume,
+  onRemove,
 }: PdfFlowProps) {
   const palette = useTheme()
   const band = bandFor(width)
@@ -395,11 +398,15 @@ export function PdfFlow({
     setStep('hub')
   }
 
-  const tooFewToMerge = (remaining: number) => {
-    setHubNote(
-      `Merge needs at least two files — ${remaining} ${remaining === 1 ? 'file' : 'files'} left.`,
-    )
+  // The card above says how many are left (B5), so the note need not.
+  const tooFewToMerge = () => {
+    setHubNote('Merge needs at least two files.')
     setStep('hub')
+  }
+
+  const removeFromMerge = (source: SourceInfo) => {
+    setMergeOrder((order) => order?.filter((s) => s.path !== source.path))
+    onRemove?.(source.path)
   }
 
   // `Prompt` claims escape itself first and clears whatever was typed (see
@@ -794,6 +801,7 @@ export function PdfFlow({
             onSubmit={submitMerge}
             onCancel={cancelMerge}
             onTooFew={tooFewToMerge}
+            onRemove={removeFromMerge}
             onOrderChange={setMergeShown}
           />
         </Box>

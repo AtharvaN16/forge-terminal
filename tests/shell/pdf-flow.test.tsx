@@ -172,7 +172,8 @@ describe('merge — the reorder screen comes before confirm', () => {
     await settle()
     const frame = lastFrame() ?? ''
     expect(frame).toContain('Choose an operation')
-    expect(frame).toContain('at least two')
+    expect(frame).toContain('Merge needs at least two files.')
+    expect(frame).not.toContain('file left')
     expect(onDone).not.toHaveBeenCalled()
   })
 })
