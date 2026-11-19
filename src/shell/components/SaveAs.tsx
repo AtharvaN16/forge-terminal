@@ -434,7 +434,14 @@ export function SaveAs({
   const foot: Array<[string, string]> = making
     ? [['ctrl-c', 'quit']]
     : [
-        ['esc', onPath && path !== '' ? 'clear path' : 'back'],
+        [
+          'esc',
+          onPath && path !== ''
+            ? 'clear path'
+            : nameFocus && name !== '' && name !== proposed
+              ? 'clear'
+              : 'back',
+        ],
         ['ctrl-c', 'quit'],
       ]
 
