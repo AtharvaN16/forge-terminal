@@ -115,8 +115,12 @@ export interface ExtensionOpIntent {
   /** Only for boost; 1 is `--sharpen`. */
   scale?: 1 | BoostScale
   inputs: string[]
-  /** The output format. PNG unless `--to` says otherwise. */
-  target: FormatId
+  /**
+   * The output format, from `--to` (or `-o`'s extension, cli/execute.ts).
+   * Absent: boost keeps each image's own format, as the shell's row does;
+   * a cutout is PNG.
+   */
+  target?: FormatId
   output?: string
   options: ConvertOptions
   force: boolean
@@ -1195,8 +1199,8 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
         `Name an image, for example: forge photo.jpg ${flag}`,
       )
     }
-    const target = opts.to ? parseTarget(String(opts.to)) : ('png' as const)
-    if (extensionOp === 'remove-background') {
+    const target = opts.to ? parseTarget(String(opts.to)) : undefined
+    if (extensionOp === 'remove-background' && target !== undefined) {
       const refusal = removeBackgroundTargetRefusal(target)
       if (refusal) throw refusal
     }
@@ -1209,7 +1213,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       kind: 'extension-op',
       op: extensionOp,
       inputs,
-      target,
+      ...(target === undefined ? {} : { target }),
       options,
       force: Boolean(opts.force),
       recursive: Boolean(opts.recursive),

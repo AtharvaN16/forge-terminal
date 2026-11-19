@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { basename, dirname, extname, resolve } from 'node:path'
 import {
   boostAction,
   extensionTargetError,
@@ -23,6 +23,7 @@ import {
 import { type PlanEvent, runPlan } from '../core/execute-jobs.js'
 import { boostScaleRefusal, removeBackgroundTargetRefusal } from '../core/extension-targets.js'
 import { finishedOf, finishNotice, type Notice } from '../core/finish-notice.js'
+import { FORMATS, formatsWithExtension, primaryExtension } from '../core/formats.js'
 import { looksLikeDirectory, resolveOutputPath } from '../core/output-path.js'
 import { buildPlan } from '../core/plan.js'
 import { probeFiles } from '../core/probe-report.js'
@@ -34,7 +35,7 @@ import {
   probeJson,
   runJson,
 } from '../core/report-data.js'
-import { editTargetRefusal } from '../core/resize.js'
+import { editTargetRefusal, keptFormat } from '../core/resize.js'
 import { type InputFailure, resolveInputs } from '../core/resolve.js'
 import type { RunSummary } from '../core/run.js'
 import { clockOf } from '../core/timecode.js'
@@ -540,7 +541,9 @@ async function runCompress(intent: CompressIntent, opts: ExecuteOptions): Promis
 async function runExtensionOp(intent: ExtensionOpIntent, opts: ExecuteOptions): Promise<RunReport> {
   const kind = intent.kind
   const refusal =
-    intent.op === 'remove-background' ? removeBackgroundTargetRefusal(intent.target) : undefined
+    intent.op === 'remove-background' && intent.target !== undefined
+      ? removeBackgroundTargetRefusal(intent.target)
+      : undefined
   if (refusal) return nothingRan(kind, [{ path: '', error: refusal }])
 
   // Lazy: nothing in src/extensions loads unless one of these flags was given.
@@ -574,14 +577,18 @@ async function runExtensionOp(intent: ExtensionOpIntent, opts: ExecuteOptions): 
       })
       continue
     }
-    const wrongTarget = extensionTargetError(source, intent.target)
+    // Boost keeps the image's own format, as the shell's row does; a cutout needs PNG's alpha.
+    const target =
+      intent.target ??
+      (intent.op === 'boost' && source.kind === 'image' ? keptFormat(source) : 'png')
+    const wrongTarget = extensionTargetError(source, target)
     if (wrongTarget) {
       refused.push({ path: source.path, error: wrongTarget })
       continue
     }
     jobs.push(
       ...action.plan([source], {
-        target: intent.target,
+        target,
         background: intent.options.background,
         keepMetadata: intent.options.keepMetadata,
         ...(intent.scale === undefined ? {} : { scale: intent.scale }),
@@ -763,6 +770,31 @@ async function runConvert(intent: ConvertIntent, opts: ExecuteOptions): Promise<
 }
 
 /**
+ * `-o name.ext` says a format too. With no `--to`, an edit or an extension job
+ * writes the format the name says; against `--to` it is refused, never written
+ * as one format under another's name (04-edit #2, 08-breaker #8). A name whose
+ * extension no format has (`out.bin`) is left alone. CLI only: MCP passes
+ * `to` itself.
+ */
+function withOutputFormat(intent: RunnableIntent): RunnableIntent {
+  if (intent.kind !== 'convert' && intent.kind !== 'edit' && intent.kind !== 'extension-op') {
+    return intent
+  }
+  if (intent.output === undefined || looksLikeDirectory(intent.output)) return intent
+  const ext = extname(intent.output)
+  const named = formatsWithExtension(ext)
+  const first = named[0]
+  if (first === undefined) return intent
+  if (intent.target === undefined) return { ...intent, target: first.id }
+  if (FORMATS[intent.target].extensions.includes(ext.toLowerCase())) return intent
+  const name = basename(intent.output)
+  throw invalidArguments(
+    `-o ${name} names ${first.label}, but --to asks for ${FORMATS[intent.target].label}.`,
+    `Name it ${basename(name, ext)}${primaryExtension(intent.target)}, or use --to ${first.id}.`,
+  )
+}
+
+/**
  * Runs a conversion, compression or page operation and returns what happened
  * as data. It never prints and never throws a ForgeError: one that escapes is
  * reported as a command-level failure. The CLI renders the result (`renderRun`)
@@ -933,7 +965,7 @@ export async function execute(intent: Intent, opts: ExecuteOptions = {}): Promis
         'Try: forge watch ./images --to webp',
       )
     }
-    const report = await runIntent(intent, opts)
+    const report = await runIntent(withOutputFormat(intent), opts)
     const notice = finishNotice(noticeVerb(intent), finishedOf(report.results, report.failures))
     return { ...renderRun(report, { json, debug }), ...(notice ? { notice } : {}) }
   } catch (e) {

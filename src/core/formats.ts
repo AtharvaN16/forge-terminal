@@ -281,6 +281,12 @@ export function formatById(id: string): FormatSpec | undefined {
   return (FORMATS as Record<string, FormatSpec | undefined>)[id.toLowerCase()]
 }
 
+/** The formats whose files take `ext` (`.mp4` is MP4's and HEVC's), in FORMATS order. */
+export function formatsWithExtension(ext: string): FormatSpec[] {
+  const e = ext.toLowerCase()
+  return Object.values(FORMATS).filter((f) => f.extensions.includes(e))
+}
+
 export function primaryExtension(id: FormatId): string {
   const ext = FORMATS[id].extensions[0]
   if (!ext) throw new Error(`format ${id} declares no extensions`)
