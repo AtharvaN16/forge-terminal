@@ -131,6 +131,8 @@ export function createForgeServer(
   deps: {
     clip?: ClipDeps /** Where a link's transcript goes: Forge's default folder. */
     folder?: string
+    /** How long a read may take before it is stopped (tests); READ_LIMIT_MS otherwise. */
+    readLimitMs?: number
   } = {},
 ): McpServer {
   const server = new McpServer({ name: 'forge', version: VERSION }, { instructions: INSTRUCTIONS })
@@ -260,7 +262,10 @@ export function createForgeServer(
       annotations: { ...WRITES, openWorldHint: true },
     },
     (args, ctx) =>
-      transcribeTool(args, progressOf(ctx), { ...(deps.folder ? { folder: deps.folder } : {}) }),
+      transcribeTool(args, progressOf(ctx), {
+        ...(deps.folder ? { folder: deps.folder } : {}),
+        ...(deps.readLimitMs ? { readLimitMs: deps.readLimitMs } : {}),
+      }),
   )
 
   server.registerTool(
@@ -272,7 +277,10 @@ export function createForgeServer(
       inputSchema: ReadTextInput,
       annotations: WRITES,
     },
-    (args, ctx) => readTextTool(args, progressOf(ctx)),
+    (args, ctx) =>
+      readTextTool(args, progressOf(ctx), {
+        ...(deps.readLimitMs ? { readLimitMs: deps.readLimitMs } : {}),
+      }),
   )
 
   return server

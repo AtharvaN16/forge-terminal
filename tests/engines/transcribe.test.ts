@@ -17,7 +17,7 @@ import {
   transcribeStatus,
 } from '../../src/engines/transcribe.js'
 import { fakeTranscribeHelper } from '../helpers/fake-transcribe.js'
-import { makeTempDir } from '../helpers/fixtures.js'
+import { makeReportPdf, makeTempDir } from '../helpers/fixtures.js'
 
 const saved = process.env.FORGE_TRANSCRIBE_HELPER
 afterEach(() => {
@@ -362,6 +362,53 @@ describe('runRead', () => {
     expect(pageMarkdown(pageText(pages))).toContain('# Quarterly Field Report')
     const argv = JSON.parse(await readFile(join(fake.dir, 'argv.json'), 'utf8')) as string[]
     expect(argv).toEqual(['read', '/tmp/scan.pdf'])
+  })
+
+  it('reads a digital PDF from its own text, keeping its table, and asks Vision nothing (QA 05 #7)', async () => {
+    const fake = await fakeTranscribeHelper({ status: READS, read: { lines: [DOC] } })
+    use(fake.path)
+    const pdf = await makeReportPdf(await makeTempDir(), 'report.pdf')
+    const md = pageMarkdown(pageText(await runRead(pdf)))
+    expect(md).toBe(
+      [
+        '# Quarterly Field Report',
+        '',
+        '## Water levels',
+        '',
+        'The river rose this spring, well above the line of the last ten years, and stayed there until June.',
+        '',
+        '| Item | Qty | Price |',
+        '| --- | --- | --- |',
+        '| Elbow joint | 8 | £50.40 |',
+        '| Solder | 1 | £1.15 |',
+        '| Labour | 3 | £135.00 |',
+        '',
+        'Contact the office:',
+        '',
+        '- By phone',
+        '- By post',
+        '',
+      ].join('\n'),
+    )
+    // Not even started: no reader to load, so no first-use wait (QA 07 #4).
+    expect(existsSync(join(fake.dir, 'calls.log'))).toBe(false)
+  })
+
+  it('sends Vision only the pages with no text of their own: a scan', async () => {
+    const fake = await fakeTranscribeHelper({
+      status: READS,
+      read: { lines: [{ event: 'page', page: 2, of: 2 }, DOC] },
+    })
+    use(fake.path)
+    const pdf = await makeReportPdf(await makeTempDir(), 'mixed.pdf', { scan: true })
+    const events: ReadEvent[] = []
+    const pages = await runRead(pdf, { onEvent: (e) => events.push(e) })
+    const argv = JSON.parse(await readFile(join(fake.dir, 'argv.json'), 'utf8')) as string[]
+    expect(argv).toEqual(['read', pdf, '--pages', '2'])
+    expect(events).toEqual([{ kind: 'page', page: 2, of: 2 }])
+    expect(pages).toHaveLength(2)
+    expect(pageMarkdown(pageText(pages.slice(0, 1)))).toContain('| Elbow joint | 8 | £50.40 |')
+    expect(pages[1]).toEqual(DOC.pages[0])
   })
 
   it('pins the language when one is given', async () => {

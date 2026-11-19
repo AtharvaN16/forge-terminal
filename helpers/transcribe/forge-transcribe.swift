@@ -4,11 +4,11 @@
 // on-device model (FoundationModels) writes the notes. Every line on stdout
 // is one JSON object: progress events while it works, then one result.
 //
-//   forge-transcribe status [--locale <id>]
+//   forge-transcribe status [--locale <id>]   (its "locales": every language it hears)
 //   forge-transcribe probe <file>
 //   forge-transcribe run <file> [--locale <id>] [--notes [--detail brief|standard|detailed]]
 //   forge-transcribe render <html> <out> --as docx|pdf
-//   forge-transcribe read <file> [--language <id>]
+//   forge-transcribe read <file> [--language <id>] [--pages 2,5]
 //
 // read (spec 2026-10-23-extract-text-design §5.1) reads the text of a picture
 // or a PDF with Apple's on-device text recognition (Vision). It reports what
@@ -51,6 +51,8 @@ struct Args {
     var locale: String?
     /// read's language, when the CLI pins one; else Vision detects it.
     var language: String?
+    /// read's PDF pages, from 1, when Forge has the others' text already (their own text layer).
+    var pages: Set<Int>?
     var notes = false
     var detail = Detail.standard
 
@@ -62,6 +64,8 @@ struct Args {
             switch a {
             case "--locale": locale = rest.isEmpty ? nil : rest.removeFirst()
             case "--language": language = rest.isEmpty ? nil : rest.removeFirst()
+            case "--pages":
+                pages = Set((rest.isEmpty ? "" : rest.removeFirst()).split(separator: ",").compactMap { Int($0) })
             case "--notes": notes = true
             case "--detail": detail = Detail(rawValue: rest.isEmpty ? "" : rest.removeFirst()) ?? .standard
             case "--as": format = rest.isEmpty ? nil : rest.removeFirst()
@@ -591,12 +595,13 @@ func readLines(_ image: CGImage, _ turn: CGImagePropertyOrientation, aspect: Dou
     ]
 }
 
-func read(_ path: String, language: String?) async {
+func read(_ path: String, language: String?, only: Set<Int>?) async {
     var pages: [[String: Any]] = []
     switch openPage(path) {
     case .pdf(let doc):
         let n = doc.numberOfPages
-        for i in 1...n {
+        // The PDF's own page numbers and count, so the bar says where in the document it is.
+        for i in 1...n where only?.contains(i) ?? true {
             emit(["event": "page", "page": i, "of": n])
             guard let page = doc.page(at: i), let image = pdfImage(page) else {
                 pages.append(["blocks": []])
@@ -620,10 +625,13 @@ struct Main {
         switch args.command {
         case "status":
             let locale = await resolveLocale(args.locale)
+            // Every language the recogniser hears (its model fetched on first use): the app's pill.
+            let locales = await SpeechTranscriber.supportedLocales.map(\.identifier).sorted()
             emit([
                 "ok": true,
                 "speech": SpeechTranscriber.isAvailable,
                 "locale": locale?.identifier ?? NSNull(),
+                "locales": locales,
                 "notes": notesState(),
                 // Vision's document reader is in every macOS this helper runs on (26+).
                 "read": true,
@@ -660,7 +668,7 @@ struct Main {
             await MainActor.run { render(html: html, out: out, format: format) }
         case "read":
             guard let path = args.file else { fail("usage", "read needs a file") }
-            await read(path, language: args.language)
+            await read(path, language: args.language, only: args.pages)
         default:
             fail("usage", "usage: forge-transcribe status|probe|run|render|read")
         }

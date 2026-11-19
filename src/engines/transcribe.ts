@@ -68,6 +68,8 @@ export interface TranscribeStatus {
   hears?: 'apple' | 'whisper'
   /** The system's language as the recogniser names it, or null when it has none for it. */
   locale: string | null
+  /** Every language Apple's recogniser hears, as it names them; absent for whisper's. */
+  locales?: string[]
   notes: 'available' | 'off' | 'unsupported'
   /** Whether it reads the text of pictures and PDFs (spec 2026-10-23-extract-text-design §5.1). */
   read: boolean
@@ -388,6 +390,9 @@ export async function transcribeStatus(
       speech: true,
       hears: 'apple',
       locale: typeof apple.locale === 'string' ? apple.locale : null,
+      ...(Array.isArray(apple.locales)
+        ? { locales: apple.locales.filter((l): l is string => typeof l === 'string') }
+        : {}),
       notes: apple.notes === 'available' || apple.notes === 'off' ? apple.notes : 'unsupported',
       ...base,
     }
@@ -597,8 +602,41 @@ function eventOf(line: Line): TranscribeEvent | undefined {
 }
 
 /**
- * The text of a picture or PDF, as Vision saw it, one entry per page (spec
- * 2026-10-23-extract-text-design §5.1). Forge has already probed the file.
+ * A PDF's pages read from its own text layer (QA 05 #7): one entry per page,
+ * undefined for a page with none worth reading (a scan). Undefined for a file
+ * that is not a PDF, or one pdfium cannot open; its pages are then all read
+ * off their pictures, as before.
+ */
+async function textLayers(path: string): Promise<Array<ReadPage | undefined> | undefined> {
+  const bytes = await readFile(path).catch(() => undefined)
+  if (bytes?.subarray(0, 5).toString('latin1') !== '%PDF-') return undefined
+  const [{ pdfTextLayer }, { layerPage }] = await Promise.all([
+    import('./pdfium.js'),
+    import('../core/transcribe/text-layer.js'),
+  ])
+  const pages = await pdfTextLayer(bytes).catch(() => undefined)
+  return pages?.map(layerPage)
+}
+
+/** The pages read off their pictures put back among those read from the layer, in page order. */
+function merged(
+  layers: Array<ReadPage | undefined>,
+  wanted: readonly number[],
+  read: readonly ReadPage[],
+): ReadPage[] {
+  // A reader that read every page after all is taken page for page.
+  const of = (i: number, k: number) =>
+    (read.length === layers.length ? read[i] : read[k]) ?? { blocks: [] }
+  return layers.map((page, i) => page ?? of(i, wanted.indexOf(i)))
+}
+
+/**
+ * The text of a picture or PDF, one entry per page (spec
+ * 2026-10-23-extract-text-design §3.2, §5.1). A PDF's page with its own text
+ * is read from it, so a script Vision cannot read (Hebrew, Thai, Korean among
+ * Japanese) comes out as the page holds it; the pages without (scans) are read
+ * off their pictures by Vision, or by the read-text extension where Apple's
+ * reader is not. Forge has already probed the file.
  */
 export async function runRead(
   path: string,
@@ -608,9 +646,22 @@ export async function runRead(
     onEvent?: (e: ReadEvent) => void
   } = {},
 ): Promise<ReadPage[]> {
+  const layers = await textLayers(path)
+  // Every page has its text: nothing to read off a picture, and no reader to wait for.
+  if (layers && layers.length > 0 && layers.every((p) => p !== undefined)) return layers
+  const wanted = layers?.flatMap((p, i) => (p === undefined ? [i] : [])) ?? []
+  const some = layers !== undefined && wanted.length < layers.length
   // Apple's reader where it reads; else the read-text extension, which answers the same.
-  if ((await appleStatus())?.read !== true) return readWithExtension(path, opts)
-  const args = ['read', path, ...(opts.language ? ['--language', opts.language] : [])]
+  if ((await appleStatus())?.read !== true) {
+    const read = await readWithExtension(path, { ...opts, ...(some ? { pages: wanted } : {}) })
+    return layers && some ? merged(layers, wanted, read) : read
+  }
+  const args = [
+    'read',
+    path,
+    ...(some ? ['--pages', wanted.map((i) => i + 1).join(',')] : []),
+    ...(opts.language ? ['--language', opts.language] : []),
+  ]
   const r = await exec(appleHelper(readUnavailable), args, path, {
     signal: opts.signal,
     onLine: (line) => {
@@ -618,7 +669,8 @@ export async function runRead(
         opts.onEvent?.({ kind: 'page', page: Number(line.page), of: Number(line.of) })
     },
   })
-  return (r.pages ?? []) as ReadPage[]
+  const read = (r.pages ?? []) as ReadPage[]
+  return layers && some ? merged(layers, wanted, read) : read
 }
 
 /** A page is read at this many dots per inch, and no side over READ_MAX_SIDE pixels. */
@@ -646,7 +698,12 @@ async function readTextOffered(): Promise<boolean> {
  */
 async function readWithExtension(
   path: string,
-  opts: { signal?: AbortSignal | undefined; onEvent?: (e: ReadEvent) => void },
+  opts: {
+    signal?: AbortSignal | undefined
+    onEvent?: (e: ReadEvent) => void
+    /** A PDF's pages to read, from 0; every page when left out. */
+    pages?: readonly number[]
+  },
 ): Promise<ReadPage[]> {
   const ext = await installed('read-text')
   if (ext === undefined) throw readUnavailable(await readTextOffered())
@@ -667,11 +724,13 @@ async function readWithExtension(
   } as const
   try {
     const pngs: string[] = []
+    const pdf = info.kind === 'document' && info.format === 'pdf'
+    const drawn = pdf ? (opts.pages ?? Array.from({ length: info.pages }, (_, i) => i)) : [0]
     if (info.kind === 'document' && info.format === 'pdf') {
       const { openPdf } = await import('./pdfium.js')
       const doc = await openPdf(await readFile(path))
       try {
-        for (let i = 0; i < info.pages; i++) {
+        for (const i of drawn) {
           const bitmap = await doc.getPage(i).render({ scale: READ_DPI / 72, render: 'bitmap' })
           const out = join(dir, `page-${i + 1}.png`)
           await sharp(Buffer.from(bitmap.data), {
@@ -703,21 +762,23 @@ async function readWithExtension(
         subject: path,
         what: `Reading the text of ${path}`,
         ...(opts.signal ? { signal: opts.signal } : {}),
+        // Its count is of the pictures it was given: said as the PDF's own pages.
         onLine: (line) => {
-          if (line.event === 'page')
-            opts.onEvent?.({ kind: 'page', page: Number(line.page), of: Number(line.of) })
+          if (line.event !== 'page') return
+          const page = pdf ? (drawn[Number(line.page) - 1] ?? 0) + 1 : Number(line.page)
+          opts.onEvent?.({ kind: 'page', page, of: pdf ? info.pages : Number(line.of) })
         },
       },
     )
     const pages = (r.pages ?? []) as ReadPage[]
-    if (!(info.kind === 'document' && info.format === 'pdf')) return pages
+    if (!pdf) return pages
     // A PDF's own text, where it has one, mends the words OCR broke (core/transcribe/text-layer.ts).
     const [{ extractPdfText }, { mendPage }] = await Promise.all([
       import('./pdfium.js'),
       import('../core/transcribe/text-layer.js'),
     ])
     const layers = await extractPdfText(await readFile(path)).catch(() => [] as string[])
-    return pages.map((page, i) => mendPage(page, layers[i] ?? ''))
+    return pages.map((page, k) => mendPage(page, layers[drawn[k] ?? k] ?? ''))
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

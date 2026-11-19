@@ -77,6 +77,8 @@ async function setUp(
     lines?: object[]
     /** The helper is whisper's: no Apple recogniser, no notes, and no Apple helper to set documents. */
     whisper?: boolean
+    /** The languages `status` says the recogniser hears. */
+    locales?: string[]
   } = {},
 ) {
   const fake = await fakeTranscribeHelper(
@@ -89,6 +91,7 @@ async function setUp(
             locale: 'en_US',
             notes: opts.whisper ? 'unsupported' : notes,
             read: opts.read ?? false,
+            ...(opts.locales ? { locales: opts.locales } : {}),
           },
         ],
       },
@@ -488,6 +491,52 @@ describe('the Format step', () => {
     expect(rows[at + 1]).toMatch(/❯ Markdown\s+\.md\s+default\s*$/)
     expect(f.split('\n').at(-1)).toMatch(/↑↓ +choose +tab +make default +↵ +confirm/)
   }, 40_000)
+
+  describe('the spoken language, a pill on the highlighted format (QA 05 #4)', () => {
+    const RIGHT = `${ESC}[C`
+    const LOCALES = ['fr_FR', 'en_US', 'ja_JP']
+    const runArgv = async (dir: string) =>
+      JSON.parse(await readFile(join(dir, 'argv.json'), 'utf8')) as string[]
+    const finish = async (app: ReturnType<typeof render>) => {
+      app.stdin.write(ENTER)
+      await until(() => frame(app).includes('Save as'))
+      await settle()
+      app.stdin.write(ENTER)
+      await until(() => frame(app).includes('✓ talk.md'))
+      await settle()
+    }
+
+    it("opens on the Mac's language, and asks the helper nothing new for it", async () => {
+      const { app, fake } = await atFormat({ locales: LOCALES })
+      const f = frame(app)
+      expect(f).toMatch(/❯ Markdown\s+\.md\s+‹ English ›\s+default\s*$/m)
+      expect(f.split('\n').at(-1)).toMatch(
+        /↑↓ +choose +←→ +language +tab +make default +↵ +confirm/,
+      )
+      await finish(app)
+      expect(await runArgv(fake.dir)).toEqual(['run', expect.any(String), '--notes'])
+    }, 40_000)
+
+    it('steps with ←→ on any row, and a language without notes gets the transcript', async () => {
+      const { app, fake, out } = await atFormat({ locales: LOCALES })
+      app.stdin.write(RIGHT)
+      await settle()
+      expect(frame(app)).toContain('‹ French ›')
+      app.stdin.write(DOWN)
+      await settle()
+      expect(frame(app)).toMatch(/❯ Word\s+\.docx\s+‹ French ›/)
+      app.stdin.write(`${ESC}[A`)
+      await settle()
+      await finish(app)
+      expect(await runArgv(fake.dir)).toEqual(['run', expect.any(String), '--locale', 'fr_FR'])
+      expect(await readFile(join(out, 'talk.md'), 'utf8')).toContain('Hello and welcome.')
+    }, 40_000)
+
+    it('has no pill when the helper names no languages', async () => {
+      const { app } = await atFormat()
+      expect(frame(app)).not.toContain('‹')
+    }, 40_000)
+  })
 
   it("lists PDF where Apple's helper is not: Forge writes it (Windows, Linux, before macOS 26)", async () => {
     const s = await setUp('available', { whisper: true })

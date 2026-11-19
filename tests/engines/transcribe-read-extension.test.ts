@@ -6,7 +6,7 @@ import { isForgeError, readUnavailable } from '../../src/core/errors.js'
 import { readRefusal, runRead, transcribeStatus } from '../../src/engines/transcribe.js'
 import { fakeExtensions } from '../helpers/fake-extension.js'
 import { fakeTranscribeHelper } from '../helpers/fake-transcribe.js'
-import { makePng, makeTempDir } from '../helpers/fixtures.js'
+import { makePng, makeReportPdf, makeTempDir } from '../helpers/fixtures.js'
 
 /**
  * Where Apple's reader is not (spec 2026-10-23-extract-text-design §6):
@@ -59,7 +59,7 @@ describe('reading through the read-text extension', () => {
     expect((await transcribeStatus())?.read).toBe(true)
   })
 
-  it("draws each of a PDF's pages and mends their words against its own text", async () => {
+  it('reads a PDF with its own text from it, running nothing (QA 05 #7)', async () => {
     const home = await fake.home()
     await fake.install(home, 'read-text')
     await noAppleReader()
@@ -69,10 +69,23 @@ describe('reading through the read-text extension', () => {
     const pages = await runRead(pdf)
     expect(pages).toHaveLength(1)
     const text = JSON.stringify(pages[0])
-    // Drawn at 200 dpi: a US Letter page is 1700 px wide.
-    expect(text).toContain('width 1700')
-    // "waff e" is "waffle" on the page itself.
-    expect(text).toContain('waffle')
+    expect(text).toContain('office affine flight waffle efficient')
+    // The extension draws and reads nothing for it.
+    expect(text).not.toContain('width')
+  })
+
+  it('draws only the pages with no text of their own', async () => {
+    const home = await fake.home()
+    await fake.install(home, 'read-text')
+    await noAppleReader()
+    const pdf = await makeReportPdf(await makeTempDir(), 'mixed.pdf', { scan: true })
+    const events: unknown[] = []
+    const pages = await runRead(pdf, { onEvent: (e) => events.push(e) })
+    expect(pages).toHaveLength(2)
+    expect(JSON.stringify(pages[0])).toContain('Elbow joint')
+    // Drawn at 200 dpi: an A4 page is 1652 px wide (pdfium rounds down); the PDF's second page, said as such.
+    expect(JSON.stringify(pages[1])).toMatch(/page 1 width 1652/i)
+    expect(events).toEqual([{ kind: 'page', page: 2, of: 2 }])
   })
 
   it("keeps the Mac's wording where no extension is offered", () => {

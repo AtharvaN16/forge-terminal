@@ -206,6 +206,64 @@ describe('forge transcribe <file>', () => {
     expect(await argv(fake.dir)).toEqual(['run', input, '--locale', 'hi', '--notes'])
   })
 
+  describe('notes only in languages checked to summarise (QA 05 #4, #5)', () => {
+    async function speaking(locale: string, result: object = { ...RESULT, locale }) {
+      const fake = await fakeTranscribeHelper({
+        status: { lines: [{ ok: true, speech: true, locale, notes: 'available' }] },
+        run: { lines: [result] },
+      })
+      process.env.FORGE_TRANSCRIBE_HELPER = fake.path
+      const dir = await makeTempDir()
+      const input = join(dir, 'talk.mp4')
+      await writeFile(input, MP4)
+      return { fake, dir, input }
+    }
+    async function runDoc(i: TranscribeIntent) {
+      const err: string[] = []
+      let skipped: string | undefined | null = null
+      const code = await runTranscribeCommand(i, {
+        out: () => {},
+        err: (l) => err.push(l),
+        document: (d) => {
+          skipped = d.notesSkipped
+        },
+      })
+      return { code, err, skipped }
+    }
+
+    it('asks no notes of French speech, writes the transcript, and says nothing more', async () => {
+      const { fake, dir, input } = await speaking('fr_FR')
+      const { code, err, skipped } = await runDoc(intent(input, { language: 'fr-FR' }))
+      expect(code).toBe(0)
+      expect(await argv(fake.dir)).toEqual(['run', input, '--locale', 'fr-FR'])
+      expect(err).toEqual([])
+      expect(skipped).toBe('language')
+      const md = await readFile(join(dir, 'talk.md'), 'utf8')
+      expect(md).toContain('Hello and welcome.')
+      expect(md).not.toContain('## Notes')
+    })
+
+    it('writes the transcript for --to notes in a language without notes', async () => {
+      const { dir, input } = await speaking('hi_IN')
+      const { code, skipped } = await runDoc(intent(input, { transcript: false }))
+      expect(code).toBe(0)
+      expect(skipped).toBe('language')
+      expect(await readFile(join(dir, 'talk.md'), 'utf8')).toContain('Now, milk.')
+    })
+
+    it('says too little was said when the helper wrote no notes', async () => {
+      const { input } = await speaking('en_US')
+      const { skipped } = await runDoc(intent(input))
+      expect(skipped).toBe('too-short')
+    })
+
+    it('says nothing was skipped when the notes are there, or were not asked for', async () => {
+      const { input } = await speaking('en_US', { ...RESULT, notes: NOTES })
+      expect((await runDoc(intent(input))).skipped).toBeUndefined()
+      expect((await runDoc(intent(input, { notes: false, force: true }))).skipped).toBeUndefined()
+    })
+  })
+
   it('writes where -o says', async () => {
     const { input } = await setUp()
     const target = join(await makeTempDir(), 'notes.md')

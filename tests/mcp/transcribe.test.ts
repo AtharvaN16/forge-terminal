@@ -44,7 +44,7 @@ afterEach(async () => {
   else process.env.FORGE_TRANSCRIBE_HELPER = savedHelper
 })
 
-async function setUp() {
+async function setUp(deps: { readLimitMs?: number } = {}) {
   const fake = await fakeTranscribeHelper({
     status: {
       lines: [{ ok: true, speech: true, read: true, locale: 'en_US', notes: 'available' }],
@@ -66,7 +66,7 @@ async function setUp() {
   await writeFile(video, MP4)
   const folder = await makeTempDir()
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
-  await createForgeServer({ folder }).connect(serverSide)
+  await createForgeServer({ folder, ...deps }).connect(serverSide)
   client = new Client({ name: 'forge-test', version: '0' })
   await client.connect(clientSide)
   return { fake, dir, video, folder, client }
@@ -167,6 +167,31 @@ describe('forge_transcribe', () => {
     expect(readdirSync(dir)).toEqual(['talk.mp4'])
   })
 
+  it('says notes were not made, and why, when the speech is in a language without them', async () => {
+    const fake = await fakeTranscribeHelper({
+      status: { lines: [{ ok: true, speech: true, locale: 'fr_FR', notes: 'available' }] },
+      run: { lines: [{ ...RESULT, locale: 'fr_FR' }] },
+    })
+    const { video, client: c } = await setUp()
+    process.env.FORGE_TRANSCRIBE_HELPER = fake.path
+    const result = await c.callTool({ name: 'forge_transcribe', arguments: { source: video } })
+    expect(result.isError).not.toBe(true)
+    expect(result.structuredContent).toEqual({
+      path: expect.stringMatching(/talk\.md$/),
+      notes: null,
+      notesSkipped: 'language',
+    })
+    // The transcript is still the answer.
+    const texts = (result.content as { type: string; text?: string }[]).map((x) => x.text ?? '')
+    expect(texts.some((t) => t.includes('Hello and welcome.'))).toBe(true)
+  })
+
+  it('adds no field when the notes are there', async () => {
+    const { video, client: c } = await setUp()
+    const result = await c.callTool({ name: 'forge_transcribe', arguments: { source: video } })
+    expect(result.structuredContent).toBeUndefined()
+  })
+
   it('refuses a relative path', async () => {
     const { client: c } = await setUp()
     const out = await call(c, 'forge_transcribe', { source: 'talk.mp4' })
@@ -204,6 +229,20 @@ describe('forge_read_text', () => {
     expect(await readFile(join(dir, 'shot.md'), 'utf8')).toBe(pageMarkdown(pageText(DOC.pages)))
     expect(out.texts).toContain(pageMarkdown(pageText(DOC.pages)))
     expect(out.links).toEqual([expect.stringMatching(/shot\.md$/)])
+  })
+
+  it('stops a read that runs past its limit with a tool error, writing nothing (QA 07 #4)', async () => {
+    const { dir, client: c } = await setUp({ readLimitMs: 300 })
+    const hung = await fakeTranscribeHelper({
+      status: { lines: [{ ok: true, speech: true, read: true, locale: 'en_US', notes: 'off' }] },
+      read: { lines: [], hang: true },
+    })
+    process.env.FORGE_TRANSCRIBE_HELPER = hung.path
+    const png = await makePng(dir, 'shot.png')
+    const out = await call(c, 'forge_read_text', { path: png })
+    expect(out.isError).toBe(true)
+    expect(out.texts.join('\n')).toBe('Reading text stopped after 10 minutes.')
+    expect(readdirSync(dir).sort()).toEqual(['shot.png', 'talk.mp4'])
   })
 
   it('points a recording at forge_transcribe, writing nothing', async () => {
