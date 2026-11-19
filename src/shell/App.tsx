@@ -762,12 +762,13 @@ type ClipDone =
  * it — the folder Forge was started in where the path had none.
  */
 function suggestionItem(c: Completion): { name: string; where: string } {
-  if (c.where !== undefined) return { name: c.label, where: c.where }
+  // Shown, never typed back: a name with a line break in it stays one row.
+  if (c.where !== undefined) return { name: printable(c.label), where: printable(c.where) }
   const bare = c.label.replace(/[\\/]$/, '')
   const cut = Math.max(bare.lastIndexOf('/'), bare.lastIndexOf('\\'))
   return {
-    name: c.label.slice(cut + 1),
-    where: cut < 0 ? tilde(process.cwd(), homedir()) : bare.slice(0, cut) || '/',
+    name: printable(c.label.slice(cut + 1)),
+    where: printable(cut < 0 ? tilde(process.cwd(), homedir()) : bare.slice(0, cut) || '/'),
   }
 }
 
