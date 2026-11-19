@@ -1,6 +1,14 @@
 import chalk from 'chalk'
 import { Box } from 'ink'
-import { cloneElement, isValidElement, type ReactNode, useRef, useState } from 'react'
+import {
+  cloneElement,
+  isValidElement,
+  memo,
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import stringWidth from 'string-width'
 import { SPINNER_FRAMES } from '../../cli/spinner.js'
 import { COLOUR_CARD_KEYS, COLOUR_SAMPLES, choiceCards } from '../colour/colour-art.js'
@@ -231,7 +239,7 @@ function styled(run: Run): string | undefined {
  * still takes the row's, and one with no background the Box's, as it did
  * as a Text of its own, so every cell comes out the same.
  */
-export function Runs({ row }: { row: Row }) {
+export const Runs = memo(function Runs({ row }: { row: Row }) {
   const merged = mergeRuns(row)
   const groups = backgroundGroups(merged)
   const texts = groups.map(({ runs }) => runs.map(styled))
@@ -265,7 +273,7 @@ export function Runs({ row }: { row: Row }) {
       </Text>
     </Box>
   )
-}
+})
 
 const Gap = () => <Box height={1} flexShrink={0} />
 
@@ -538,7 +546,18 @@ export function Home({
   // and nothing is typed; anything else holds it still, and it starts again
   // from empty when the panel is bare once more.
   const bare = !staged && !typing && !formats && mode !== 'colour' && layout.surface > 0
-  const restingSurface = (ripple: number | undefined) =>
+  // The tick builds the frame to see whether it changed; the render that
+  // follows draws that same frame, so it is built once, not twice.
+  const built = useRef<{ key: string; rows: Row[] } | null>(null)
+  const surfaceKey = `${width}|${layout.surface}|${palette.name}|${palette.canvas}|${mode}`
+  const restingSurface = (ripple: number | undefined) => {
+    const key = `${surfaceKey}|${ripple}`
+    if (built.current?.key === key) return built.current.rows
+    const rows = buildSurface(ripple)
+    built.current = { key, rows }
+    return rows
+  }
+  const buildSurface = (ripple: number | undefined) =>
     surfaceRows({
       ...art,
       rows: layout.surface,
@@ -651,11 +670,15 @@ export function Home({
     })
   const introducing = introAt < INTRO_MS
   useKeys(() => setSkipped(true), { isActive: introducing })
-  const resting = layout.brand ? brandRows({ ...art, update }) : []
+  // Still between mode changes: built once, so a ripple tick redraws no band.
+  const resting = useMemo(
+    () => (layout.brand ? brandRows({ width, palette, mode, update }) : []),
+    [layout.brand, width, palette, mode, update],
+  )
   const brand = introducing
     ? brandIntro(resting, easeOut(introAt / INTRO_MS) * (width + 8), palette)
     : resting
-  const tabsAtRest = tabRows(art)
+  const tabsAtRest = useMemo(() => tabRows({ palette, mode }), [palette, mode])
   // The tabs come up out of the background as the band's edge passes them.
   const tabsIn = Math.max(0, Math.min(1, (introAt - INTRO_MS * 0.5) / INTRO_TABS_MS))
   const tabs = introducing

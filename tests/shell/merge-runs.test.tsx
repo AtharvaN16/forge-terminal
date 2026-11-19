@@ -236,6 +236,6 @@ describe('Runs draws a stretch of one background as one Text', () => {
       return (el.type === Text ? 1 : 0) + texts(el.props.children)
     }
     // The row, the margin, and the panel's fill under all of its dots.
-    expect(texts(Runs({ row }))).toBe(3)
+    expect(texts(Runs.type({ row }))).toBe(3)
   })
 })
