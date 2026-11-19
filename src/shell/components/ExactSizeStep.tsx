@@ -135,8 +135,9 @@ export function ExactSizeStep({
       </Box>
       <HintBar
         width={width}
+        // ↵ only while it will act (B9): not on an empty or 0 side, nor over the limits.
         pairs={[
-          ['↵', 'confirm'],
+          ...(a && !refusal ? [['↵', 'confirm'] as [string, string]] : []),
           ['tab', 'width / height'],
         ]}
         foot={[

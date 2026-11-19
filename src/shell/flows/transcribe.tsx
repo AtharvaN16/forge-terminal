@@ -650,7 +650,10 @@ export function TranscribeFlow({
           width={width}
           pairs={[
             ['↑↓', 'choose'],
-            ['tab', 'make default'],
+            // Not on the default already: tab would do nothing there (B9).
+            ...(outputs[formatCursor]?.id !== defaultFormat
+              ? ([['tab', 'make default']] as Array<[string, string]>)
+              : []),
             ['↵', 'confirm'],
           ]}
           foot={[

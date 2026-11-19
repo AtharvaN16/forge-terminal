@@ -62,7 +62,8 @@ describe('Save as, in the flow', () => {
     expect(plain(app.lastFrame())).toMatch(/name +test +\.jpg/)
     expect(plain(app.lastFrame())).toMatch(/▌ Same location/)
     expect(keyRow(app.lastFrame())).toMatch(
-      /↵ {2}save {3}↑↓ {2}folder {3}tab {2}make default +esc back · ctrl-c quit/,
+      // On the default already: no tab, which would do nothing there (B9).
+      /↵ {2}save {3}↑↓ {2}folder +esc back · ctrl-c quit/,
     )
   }, 20_000)
 

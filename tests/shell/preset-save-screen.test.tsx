@@ -109,7 +109,19 @@ describe('Save as preset, the window', () => {
     expect(frame).toMatch(/files to {4}Same location/)
     expect(frame).toContain('Same location')
     expect(frame).toContain('Ask each time')
-    expect(frame).toMatch(/↵ {2}save {3}↑↓ {2}folder {3}tab {2}make default {3}\/ {2}new folder/)
+    // No name yet, and on the default already: ↵ and tab would do nothing,
+    // so the row does not offer them (B9).
+    expect(frame).toMatch(/ {3}↑↓ {2}folder {3}\/ {2}new folder/)
+    expect(frame).not.toMatch(/↵ {2}save|make default/)
+  })
+
+  it('offers ↵ save once there is a name no preset has (B9)', async () => {
+    const named = mount({ name: 'blog' })
+    await settle()
+    expect(plain(named.app)).toMatch(/↵ {2}save {3}↑↓ {2}folder {3}\/ {2}new folder/)
+    const taken = mount({ name: 'blog', taken: ['blog'] })
+    await settle()
+    expect(plain(taken.app)).not.toMatch(/↵ {2}save/)
   })
 
   it('saves the typed name to the highlighted folder', async () => {

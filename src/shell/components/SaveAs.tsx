@@ -417,7 +417,10 @@ export function SaveAs({
       ? [
           ['↵', 'save'],
           ['↑↓', 'folder'],
-          ['tab', 'make default'],
+          // Not on the default already, where tab does nothing (B9).
+          ...(folders[index] && folders[index]?.value !== defaultPath
+            ? ([['tab', 'make default']] as Array<[string, string]>)
+            : []),
         ]
       : path === '' || (filter && folders.length === 0)
         ? [['↑', 'folders']]

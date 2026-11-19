@@ -486,7 +486,9 @@ describe('the Format step', () => {
     const names = rows.slice(at + 1, at + 5).map((l) => l.replace('❯', '').trim().split(/\s+/)[0])
     expect(names).toEqual(['Markdown', 'Word', 'PDF', 'Text'])
     expect(rows[at + 1]).toMatch(/❯ Markdown\s+\.md\s+default\s*$/)
-    expect(f.split('\n').at(-1)).toMatch(/↑↓ +choose +tab +make default +↵ +confirm/)
+    // On the default already: no tab, which would do nothing there (B9).
+    expect(f.split('\n').at(-1)).toMatch(/↑↓ +choose +↵ +confirm/)
+    expect(f.split('\n').at(-1)).not.toContain('make default')
   }, 40_000)
 
   it("lists PDF where Apple's helper is not: Forge writes it (Windows, Linux, before macOS 26)", async () => {
