@@ -5,7 +5,7 @@ import { DEFAULT_PREFERENCES } from '../config/preferences.js'
 import { type OptionSpec, PAGE_ACTIONS, rotateAction, splitAction } from '../core/actions/index.js'
 import { writableFormats } from '../core/capabilities.js'
 import { RESIZE_MAX } from '../core/resize.js'
-import type { DocumentInfo, FormatId } from '../core/types.js'
+import type { DocumentInfo, FormatId, ResizeSpec } from '../core/types.js'
 
 /**
  * Input and output schemas for the seven tools, each written once (spec §3.5).
@@ -66,16 +66,72 @@ const absolutePath = z
 
 const paths = z.array(absolutePath).min(1)
 
+/**
+ * Every schema here keeps to the JSON Schema all providers accept: no unions,
+ * no constants, no numbers in `enum`. Gemini refuses those, Codex reads only a
+ * plain subset, and one tool outside it fails every request that carries
+ * Forge's tools. Where a rule needs more ("n only with every-n"), the schema
+ * checks it here and the description says it. `tests/mcp/server.test.ts`
+ * holds every tool to that subset.
+ */
+
+/** The shape the page operations take, which the plain schema below is read into. */
+export type SplitIntent = NonNullable<PageOpIntent['split']>
+
 export const SplitSpec = z
-  .discriminatedUnion('mode', [
-    z.object({ mode: z.literal('every-page') }),
-    z.object({ mode: z.literal('every-n'), n: z.number().int().min(1) }),
-    z.object({
-      mode: z.literal('points'),
-      after: z.array(z.number().int().min(1)).min(1).describe('Cut after these pages (1-based).'),
-    }),
-  ])
-  .describe('How to split: every page, every N pages, or after the given pages.')
+  .object({
+    mode: z.enum(SPLIT_SPEC_MODES).describe('every-page, every-n or points.'),
+    n: z.number().int().min(1).optional().describe('every-n only: pages per file.'),
+    after: z
+      .array(z.number().int().min(1))
+      .min(1)
+      .optional()
+      .describe('points only: cut after these pages (1-based).'),
+  })
+  .superRefine((s, ctx) => {
+    const wants: readonly string[] = { 'every-page': [], 'every-n': ['n'], points: ['after'] }[
+      s.mode
+    ]
+    for (const field of ['n', 'after'] as const) {
+      const given = s[field] !== undefined
+      if (given !== wants.includes(field)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [field],
+          message: given
+            ? `${field} does not go with mode ${s.mode}.`
+            : `mode ${s.mode} needs ${field}.`,
+        })
+      }
+    }
+  })
+  .describe(
+    'How to split: { mode: "every-page" }, { mode: "every-n", n } or { mode: "points", after: [pages] }.',
+  )
+
+/** The checked plain split, as the page operations take it. */
+export function splitIntent(s: z.infer<typeof SplitSpec>): SplitIntent {
+  if (s.mode === 'every-n') return { mode: 'every-n', n: s.n ?? 1 }
+  if (s.mode === 'points') return { mode: 'points', after: s.after ?? [] }
+  return { mode: 'every-page' }
+}
+
+const ResizeSpecIn = z
+  .object({
+    percent: z.number().min(1).max(RESIZE_MAX).optional(),
+    width: z.number().int().min(1).optional(),
+    height: z.number().int().min(1).optional(),
+  })
+  .refine((r) => [r.percent, r.width, r.height].filter((v) => v !== undefined).length === 1, {
+    message: 'Give exactly one of percent, width or height.',
+  })
+
+/** The checked plain resize, as the engines take it. */
+export function resizeSpec(r: z.infer<typeof ResizeSpecIn>): ResizeSpec {
+  if (r.percent !== undefined) return { percent: r.percent }
+  if (r.width !== undefined) return { width: r.width }
+  return { height: r.height ?? 1 }
+}
 
 export const ProbeInput = z.object({
   paths: paths.describe('Absolute paths of files (or folders) to inspect.'),
@@ -126,16 +182,9 @@ export const ConvertInput = z.object({
     .describe(
       'Images only: cut to a shape W:H (e.g. "1:1", "4:5", "16:9", "9:16"; whole numbers 1-100), the largest box that fits, placed to keep the subject; writes name-cropped-1x1, or name-cropped-1x1-<W>x<H> with resize, which then applies to the cropped image. Keeps the format unless `to` is given. Refused for animated images and when the image already has that shape (unless also resizing). Not with trim.',
     ),
-  resize: z
-    .union([
-      z.strictObject({ percent: z.number().min(1).max(RESIZE_MAX) }),
-      z.strictObject({ width: z.number().int().min(1) }),
-      z.strictObject({ height: z.number().int().min(1) }),
-    ])
-    .optional()
-    .describe(
-      'Images only: resize to { percent } of the size (1-200), or an exact { width } or { height } with the other side following. Writes name-<W>x<H>; with trim, name-trimmed-<50pct|1200w|900h>. Keeps the format unless `to` is given. No side over 16384 px, no more than 100 MP.',
-    ),
+  resize: ResizeSpecIn.optional().describe(
+    'Images only: resize to { percent } of the size (1-200), or an exact { width } or { height } with the other side following; exactly one of the three. Writes name-<W>x<H>; with trim, name-trimmed-<50pct|1200w|900h>. Keeps the format unless `to` is given. No side over 16384 px, no more than 100 MP.',
+  ),
   sharpen: z
     .boolean()
     .optional()
@@ -143,7 +192,10 @@ export const ConvertInput = z.object({
       'Images only: sharpen at the same size with the optional boost extension, writing name-sharp. `to` is then the output format. Fails with extension-missing when it is not installed; the fix is `forge extensions add boost`.',
     ),
   boost: z
-    .union([z.literal(2), z.literal(3), z.literal(4)])
+    .number()
+    .int()
+    .min(2)
+    .max(4)
     .optional()
     .describe(
       'Images only: enlarge 2, 3 or 4 times with the optional boost extension, writing name-2x / name-3x / name-4x. `to` is then the output format (png keeps transparency). Fails with extension-missing when it is not installed; the fix is `forge extensions add boost`. 3 needs boost 1.1.0 or later: an older install fails with extension-outdated, fixed by the same command; while no released boost makes 3 it fails with invalid-arguments naming the factors that work.',
@@ -197,7 +249,14 @@ export const PdfInput = z.object({
   ),
   pages: z.string().optional().describe('extract / delete: which pages, e.g. "3-7,12".'),
   separate: z.boolean().optional().describe('extract: one file per page.'),
-  degrees: z.literal(ROTATE_DEGREES).optional().describe('rotate: degrees clockwise.'),
+  degrees: z
+    .number()
+    .int()
+    .refine((d) => ROTATE_DEGREES.includes(d), {
+      message: `degrees must be ${ROTATE_DEGREES.join(', ')}.`,
+    })
+    .optional()
+    .describe(`rotate: degrees clockwise, one of ${ROTATE_DEGREES.join(', ')}.`),
   split: SplitSpec.optional(),
   overwrite: z.boolean().optional().describe('Replace existing outputs. Default false.'),
 })

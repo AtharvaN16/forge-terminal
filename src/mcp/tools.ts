@@ -25,6 +25,7 @@ import {
   invalidArguments,
   isForgeError,
 } from '../core/errors.js'
+import type { BoostScale } from '../core/extension-targets.js'
 import { sniffKind } from '../core/folder.js'
 import { probeFiles } from '../core/probe-report.js'
 import {
@@ -56,6 +57,7 @@ import type {
   ScaleArgs,
   TranscribeArgs,
 } from './schemas.js'
+import { resizeSpec, splitIntent } from './schemas.js'
 
 /**
  * The server's stdin is the protocol. Nothing a tool runs may prompt or read
@@ -192,7 +194,7 @@ export async function convertTool(
       recursive: args.recursive ?? false,
       debug: false,
       ...(crop === undefined ? {} : { crop }),
-      ...(args.resize === undefined ? {} : { resize: args.resize }),
+      ...(args.resize === undefined ? {} : { resize: resizeSpec(args.resize) }),
       ...(args.to === undefined ? {} : { target: args.to }),
       ...(args.output === undefined ? {} : { output: args.output }),
     }
@@ -211,7 +213,8 @@ export async function convertTool(
     if (asked.length > 1) {
       return refuse(invalidArguments(`Use one operation at a time — got ${asked.join(' and ')}.`))
     }
-    const scale = args.sharpen === true ? 1 : args.boost
+    // The schema holds boost to a whole number from 2 to 4.
+    const scale = args.sharpen === true ? 1 : (args.boost as BoostScale | undefined)
     // Same intent the CLI builds from --sharpen / --boost / --remove-bg, and the same
     // checks: the extension must be installed, and a cutout needs alpha.
     const op: ExtensionOpIntent = {
@@ -366,7 +369,7 @@ export async function pdfTool(args: PdfArgs): Promise<CallToolResult> {
     if (args.split === undefined) {
       return refuse(invalidArguments('split needs a split mode: every-page, every-n or points.'))
     }
-    intent.split = args.split
+    intent.split = splitIntent(args.split)
   }
   return fromReport(await runWriting(intent))
 }

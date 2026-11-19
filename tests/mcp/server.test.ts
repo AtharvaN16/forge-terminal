@@ -102,6 +102,126 @@ describe('the tool list', () => {
   })
 })
 
+describe('the input schemas', () => {
+  /**
+   * The JSON Schema every provider accepts. Each one takes a different subset,
+   * and one tool outside it fails every request that carries Forge's tools:
+   * - Gemini takes an OpenAPI subset: no `oneOf`, `const`, `$ref` or
+   *   `additionalProperties`, and `enum` values must be strings
+   *   ("enum[0]: cannot be empty").
+   * - Codex turns MCP schemas into its own smaller set of types, and other
+   *   clients (OpenCode, Cursor) clean schemas up in their own ways.
+   * So Forge keeps to the plain part all of them share: no unions, no
+   * constants, no references. Rules a schema cannot say this way, such as
+   * "exactly one of", are checked in the tool and written in its description.
+   */
+  const PORTABLE = new Set([
+    'type',
+    'description',
+    'properties',
+    'required',
+    'items',
+    'enum',
+    'minimum',
+    'maximum',
+    'minItems',
+    'maxItems',
+    'minLength',
+    'maxLength',
+  ])
+  const TYPES = new Set(['object', 'array', 'string', 'number', 'integer', 'boolean'])
+
+  function problems(schema: unknown, at: string): string[] {
+    if (schema === null || typeof schema !== 'object' || Array.isArray(schema)) {
+      return [`${at}: not a schema`]
+    }
+    const node = schema as Record<string, unknown>
+    const found: string[] = []
+    for (const key of Object.keys(node)) {
+      if (!PORTABLE.has(key)) found.push(`${at}.${key}`)
+    }
+    if (typeof node.type !== 'string' || !TYPES.has(node.type)) found.push(`${at}: type`)
+    if (node.enum !== undefined) {
+      const values = node.enum as unknown[]
+      if (
+        node.type !== 'string' ||
+        values.length === 0 ||
+        values.some((v) => typeof v !== 'string')
+      ) {
+        found.push(`${at}.enum: not strings`)
+      }
+    }
+    if (node.type === 'object') {
+      for (const [name, sub] of Object.entries((node.properties ?? {}) as object)) {
+        found.push(...problems(sub, `${at}.${name}`))
+      }
+    }
+    if (node.type === 'array') found.push(...problems(node.items, `${at}[]`))
+    return found
+  }
+
+  it('keep to the JSON Schema every provider accepts', async () => {
+    const { tools } = await client.listTools()
+    const found: string[] = []
+    for (const t of tools) {
+      // The top level is always an object; `$schema` there is metadata that
+      // clients drop before a schema reaches the model.
+      const { $schema: _, ...top } = t.inputSchema as Record<string, unknown>
+      expect(top.type, t.name).toBe('object')
+      found.push(...problems(top, t.name))
+    }
+    expect(found).toEqual([])
+  })
+
+  it('still refuse what the plain schemas no longer say', async () => {
+    const dir = await makeTempDir()
+    const pdf = await makePdf(dir, 'a.pdf', 4)
+    const png = await makePng(dir, 'a.png')
+    const refused = async (name: string, args: Record<string, unknown>) =>
+      (await call(name, args)).isError
+    expect(await refused('forge_pdf', { op: 'rotate', paths: [pdf], degrees: 45 })).toBe(true)
+    expect(await refused('forge_convert', { paths: [png], to: 'png', boost: 5 })).toBe(true)
+    for (const split of [
+      { mode: 'every-n' },
+      { mode: 'points' },
+      { mode: 'points', after: [] },
+      { mode: 'every-page', n: 2 },
+      { mode: 'every-n', n: 2, after: [1] },
+    ]) {
+      expect(
+        await refused('forge_pdf', { op: 'split', paths: [pdf], split }),
+        JSON.stringify(split),
+      ).toBe(true)
+    }
+    for (const resize of [{}, { percent: 50, width: 10 }, { width: 10, height: 10 }]) {
+      expect(await refused('forge_convert', { paths: [png], resize }), JSON.stringify(resize)).toBe(
+        true,
+      )
+    }
+  })
+
+  it('split every n pages and after given pages, in the plain shape', async () => {
+    const dir = await makeTempDir()
+    const pdf = await makePdf(dir, 'a.pdf', 4)
+    const everyTwo = await call('forge_pdf', {
+      op: 'split',
+      paths: [pdf],
+      split: { mode: 'every-n', n: 2 },
+    })
+    expect(everyTwo.isError, everyTwo.text).toBe(false)
+    expect(everyTwo.doc.results[0]?.outputs).toHaveLength(2)
+    const dir2 = await makeTempDir()
+    const pdf2 = await makePdf(dir2, 'b.pdf', 4)
+    const after = await call('forge_pdf', {
+      op: 'split',
+      paths: [pdf2],
+      split: { mode: 'points', after: [1] },
+    })
+    expect(after.isError, after.text).toBe(false)
+    expect(after.doc.results[0]?.outputs).toHaveLength(2)
+  })
+})
+
 describe('the instructions', () => {
   it('say when to reach for Forge, naming the tool and argument for each case', () => {
     const text = instructionsFor('darwin')
