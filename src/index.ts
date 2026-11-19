@@ -171,6 +171,8 @@ async function main(): Promise<void> {
      * file decides to animate it, and only on a terminal.
      */
     let spinner: Spinner | undefined
+    // Turns the spinner while transcribe's helper is quiet, which can be minutes.
+    let ticker: NodeJS.Timeout | undefined
     // Real bytes for an extension download: one rewritten line, no invented percentage.
     let lastPrinted = 0
     const onDownload = (done: number, total: number): void => {
@@ -225,9 +227,18 @@ async function main(): Promise<void> {
               spinner ??= startSpinner(process.stderr, 'encoding')
               spinner.update(status)
             },
+            // Motion and the helper's own facts, never a percentage of a read (invariant 7):
+            // macOS may spend minutes compiling its model before the first page (QA 07 #4).
+            onTranscribe: (label: string, fact: string) => {
+              spinner ??= startSpinner(process.stderr, label)
+              spinner.update(fact)
+              ticker ??= setInterval(() => spinner?.tick(), 1000)
+              ticker.unref()
+            },
           }
         : {}),
     })
+    clearInterval(ticker)
     spinner?.stop()
     if (result.stdout.length > 0) process.stdout.write(`${result.stdout.join('\n')}\n`)
     if (result.stderr.length > 0) process.stderr.write(`${result.stderr.join('\n')}\n`)

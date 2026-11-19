@@ -48,6 +48,7 @@ import type {
   SourceInfo,
 } from '../core/types.js'
 import { openPdf } from '../engines/pdfium.js'
+import type { ReadEvent, TranscribeEvent } from '../engines/transcribe.js'
 import { VERSION } from '../shell/theme.js'
 import { displayName } from '../utils/display-path.js'
 import type {
@@ -124,6 +125,13 @@ export interface ExecuteOptions {
    * from a true total (video spec §3.6). One file at a time only.
    */
   onEncode?: (status: string) => void
+  /**
+   * `forge transcribe`: what it is doing ("reading text", "transcribing")
+   * from the moment it starts, and each fact the helper reports — a page of
+   * a PDF, the minutes heard, the part of the notes. No made-up numbers
+   * (invariant 7); `fact` is empty until the helper says something.
+   */
+  onTranscribe?: (label: string, fact: string) => void
   /**
    * Render as one JSON document on stdout instead of text (spec §3.2). Under
    * --json, stdout carries exactly that document and stderr carries nothing.
@@ -912,13 +920,25 @@ export async function execute(intent: Intent, opts: ExecuteOptions = {}): Promis
       return intent.kind === 'palette' ? await runPalette(intent, o) : await runScale(intent, o)
     }
     if (intent.kind === 'transcribe') {
-      const { runTranscribeCommand } = await import('./transcribe-command.js')
+      const { runTranscribeCommand, transcribeFact } = await import('./transcribe-command.js')
       const stdout: string[] = []
       const stderr: string[] = []
       let notice: Notice | undefined
+      const { onTranscribe } = opts
+      let label = ''
       const exitCode = await runTranscribeCommand(intent, {
         out: (line) => stdout.push(line),
         err: (line) => stderr.push(line),
+        ...(onTranscribe
+          ? {
+              onStart: (job: 'read' | 'transcribe') => {
+                label = job === 'read' ? 'reading text' : 'transcribing'
+                onTranscribe(label, '')
+              },
+              onProgress: (e: TranscribeEvent | ReadEvent) =>
+                onTranscribe(label, transcribeFact(e)),
+            }
+          : {}),
         finished: (run) => {
           notice = finishNotice('Transcribe', run)
         },

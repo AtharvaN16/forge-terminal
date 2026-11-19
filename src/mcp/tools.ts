@@ -40,9 +40,7 @@ import {
 } from '../core/report-data.js'
 import { DEFAULT_DETAIL } from '../core/transcribe/detail.js'
 import { readLink } from '../core/transcribe/links.js'
-import { clock } from '../core/transcribe/markdown.js'
 import { parseSize } from '../core/units.js'
-import type { ReadEvent, TranscribeEvent } from '../engines/transcribe.js'
 import { VERSION } from '../shell/theme.js'
 import { clipboardSupported, type Pasteboard, systemPasteboard } from '../utils/pasteboard.js'
 import type {
@@ -541,13 +539,6 @@ function oneListenerAtATime<T>(work: () => Promise<T>): Promise<T> {
 /** An hour's transcript is ~60,000 characters; past this the file holds the rest. */
 const MAX_TEXT = 200_000
 
-function factOf(e: TranscribeEvent | ReadEvent): string {
-  if (e.kind === 'model') return `getting the speech model, ${Math.round(e.fraction * 100)}%`
-  if (e.kind === 'heard') return `heard ${clock(e.seconds)} of ${clock(e.of)}`
-  if (e.kind === 'notes') return `writing notes, part ${e.part} of ${e.of}`
-  return `reading page ${e.page} of ${e.of}`
-}
-
 async function defaultFolder(deps: { folder?: string }): Promise<string> {
   if (deps.folder !== undefined) return deps.folder
   const { loadPreferences, expandTilde } = await import('../config/preferences.js')
@@ -588,13 +579,20 @@ export async function transcribeTool(
   const out: string[] = []
   const err: string[] = []
   let doc: { path: string; markdown: string } | undefined
-  const { runTranscribeCommand } = await import('../cli/transcribe-command.js')
+  const { runTranscribeCommand, transcribeFact } = await import('../cli/transcribe-command.js')
   const code = await oneListenerAtATime(() =>
     runTranscribeCommand(intent, {
       out: (l) => out.push(l),
       err: (l) => err.push(l),
       ...(progress.signal ? { signal: progress.signal } : {}),
-      ...(progress.report ? { onProgress: (e) => progress.report?.(factOf(e)) } : {}),
+      ...(progress.report
+        ? {
+            onProgress: (e) =>
+              progress.report?.(
+                e.kind === 'page' ? `reading ${transcribeFact(e)}` : transcribeFact(e),
+              ),
+          }
+        : {}),
       document: (d) => {
         doc = d
       },
