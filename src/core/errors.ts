@@ -25,6 +25,7 @@ export type ErrorCode =
   | 'empty-directory'
   | 'invalid-arguments'
   | 'conversion-failed'
+  | 'disk-full'
   | 'output-invalid'
   | 'not-a-directory'
   | 'symlink-loop'
@@ -690,6 +691,8 @@ export function classifyWriteError(path: string, cause: unknown): unknown {
   if (isForgeError(cause)) return cause
   const code = (cause as NodeJS.ErrnoException | null)?.code
   if (code !== undefined && PERMISSION_CODES.has(code)) return outputPermissionDenied(path, cause)
+  if (code === 'ENOSPC' || code === 'EDQUOT') return diskFull(path, cause)
+  if (code === 'ENAMETOOLONG') return nameTooLong(path, cause)
   return cause
 }
 
@@ -1248,7 +1251,17 @@ export function ffmpegInstall(platform: NodeJS.Platform = process.platform): str
   return 'brew install ffmpeg'
 }
 
-export function conversionFailed(path: string, cause: unknown): ForgeError {
+/**
+ * A conversion that threw something Forge did not name. When the system said
+ * why (an errno, or the words sharp and ffmpeg pass on from it), that is the
+ * error; only when nothing says more is it a generic "Conversion failed".
+ * `format` is the source's, when known, so a cut-off file is named by it.
+ */
+export function conversionFailed(path: string, cause: unknown, format?: FormatId): ForgeError {
+  return failureOf(path, cause, format) ?? genericFailure(path, cause)
+}
+
+function genericFailure(path: string, cause: unknown): ForgeError {
   return new ForgeError({
     code: 'conversion-failed',
     title: 'Conversion failed',
@@ -1256,6 +1269,63 @@ export function conversionFailed(path: string, cause: unknown): ForgeError {
     hint: 'Run again with --debug for the underlying error.',
     // The shell has no --debug of its own; the command line does.
     shellHint: 'Run the same conversion with forge --debug from the command line to see why.',
+    cause,
+  })
+}
+
+/** What sharp and ffmpeg say when the file they read stops short or is garbled. */
+const CUT_OFF = /premature end|truncated|unexpected end of|libpng read error|corrupt/i
+
+function failureOf(path: string, cause: unknown, format?: FormatId): ForgeError | undefined {
+  const errno = (cause as NodeJS.ErrnoException | null)?.code
+  const said = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : ''
+  // The file the system refused, when it says: the output, not the source.
+  const where = (cause as NodeJS.ErrnoException | null)?.path
+  const output = typeof where === 'string' ? where : undefined
+  if (
+    errno === 'ENOSPC' ||
+    errno === 'EDQUOT' ||
+    /no space left on device|quota exceeded/i.test(said)
+  ) {
+    return diskFull(path, cause)
+  }
+  if (errno === 'ENAMETOOLONG' || /file name too long/i.test(said)) {
+    return nameTooLong(output ?? path, cause, output === undefined)
+  }
+  if (output !== undefined && errno !== undefined && PERMISSION_CODES.has(errno)) {
+    return outputPermissionDenied(output, cause)
+  }
+  if (output !== undefined && errno === 'ENOTDIR') return outputInvalid(output, cause)
+  if (CUT_OFF.test(said)) {
+    return format ? corruptFormatSource(path, format, cause) : corruptSource(path, cause)
+  }
+  return undefined
+}
+
+export function diskFull(path: string, cause?: unknown): ForgeError {
+  return new ForgeError({
+    code: 'disk-full',
+    title: 'Disk full',
+    detail: `${displayName(path)} could not be converted: there is no space left to write it.`,
+    short: 'The disk is full.',
+    hint: 'Free up some space, or choose a different --output.',
+    shellHint: 'Free up some space, or choose a different folder.',
+    cause,
+  })
+}
+
+/** A name longer than the disk takes: an `-o` of 300 characters, say. */
+export function nameTooLong(path: string, cause?: unknown, isSource = false): ForgeError {
+  const detail = isSource
+    ? `${displayName(path)} could not be converted: the name to write it under is too long.`
+    : `${displayName(path)} is too long a name to write.`
+  return new ForgeError({
+    code: 'path-too-long',
+    title: 'Name too long',
+    detail,
+    short: isSource ? 'The name to write is too long.' : `${displayName(path)} is too long a name.`,
+    hint: 'Choose a shorter name with --output.',
+    shellHint: 'Choose a shorter name.',
     cause,
   })
 }

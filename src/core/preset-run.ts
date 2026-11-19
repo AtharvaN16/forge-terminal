@@ -148,7 +148,7 @@ export async function runPreset(
     return {
       kind: 'failed',
       pass: passes[passes.length - 1] ?? { kind: 'encode', target: source.format },
-      error: isForgeError(e) ? e : conversionFailed(source.path, e),
+      error: isForgeError(e) ? e : conversionFailed(source.path, e, source.format),
     }
   } finally {
     await rm(temp, { recursive: true, force: true })

@@ -587,7 +587,7 @@ export async function measureImage(source: ImageInfo): Promise<ImageMeasure> {
       ? { upright, trimmed: 'nothing' }
       : { upright, trimmed: { width: info.width, height: info.height } }
   } catch (cause) {
-    throw isForgeError(cause) ? cause : conversionFailed(source.path, cause)
+    throw isForgeError(cause) ? cause : conversionFailed(source.path, cause, source.format)
   }
 }
 
@@ -633,7 +633,7 @@ export async function loadCropView(source: ImageInfo): Promise<CropView> {
       thumb: { width: info.width, height: info.height, rgb, ...(clear ? { alpha } : {}) },
     }
   } catch (cause) {
-    throw isForgeError(cause) ? cause : conversionFailed(source.path, cause)
+    throw isForgeError(cause) ? cause : conversionFailed(source.path, cause, source.format)
   }
 }
 
@@ -798,7 +798,7 @@ async function run(job: Job, onPhase: (progress: Progress) => void): Promise<Res
     // its hint with "run again with --debug", which the interactive shell has
     // no equivalent for. Only an unnamed failure gets the generic wrapper;
     // `run.ts` makes the same distinction the same way.
-    throw isForgeError(cause) ? cause : conversionFailed(source.path, cause)
+    throw isForgeError(cause) ? cause : conversionFailed(source.path, cause, source.format)
   }
 }
 
