@@ -480,3 +480,13 @@ describe('transcribe refusals name the recogniser that refused', () => {
     )
   })
 })
+
+describe('network hints', () => {
+  it('never name a proxy setting Forge does not read', async () => {
+    const { extensionDownloadFailed, updateUnreachable } = await import('../../src/core/errors.js')
+    for (const e of [updateUnreachable(), extensionDownloadFailed('boost', 'offline')]) {
+      expect(e.hint).not.toContain('PROXY')
+      expect(e.hint).toMatch(/^Check your connection, then run: forge /)
+    }
+  })
+})

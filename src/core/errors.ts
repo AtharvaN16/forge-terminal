@@ -921,7 +921,7 @@ export function updateUnreachable(): ForgeError {
     title: 'Could not check for updates',
     detail: 'The npm registry could not be reached.',
     short: 'could not reach npm',
-    hint: 'Check your connection (and HTTPS_PROXY if you use a proxy), then run: forge update',
+    hint: 'Check your connection, then run: forge update',
     shellHint: 'Check your connection, then try again.',
   })
 }
@@ -931,7 +931,7 @@ export function extensionDownloadFailed(id: string, detail: string): ForgeError 
     code: 'extension-download-failed',
     title: 'Download failed',
     detail: `${id}: ${detail}`,
-    hint: `Check your connection (and HTTPS_PROXY if you use a proxy), then run: forge extensions add ${id}`,
+    hint: `Check your connection, then run: forge extensions add ${id}`,
     shellHint: 'Check your connection, then try again from /extensions.',
   })
 }
