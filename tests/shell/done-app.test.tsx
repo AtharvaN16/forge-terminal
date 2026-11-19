@@ -60,7 +60,7 @@ describe('Done, in the flow', () => {
     // The strip says the chain (C1, presets-ux round 10) — the source, the
     // convert, and no + until Continue editing adds a step — and the change at its right;
     // one bar with the new file's name, the sizes on one row; the way on above the rule.
-    expect(all).toMatch(/^ {3}PNG ─▸ JPEG 82 +.*(\d+(\.\d)?% (smaller|larger)|same size) ?$/m)
+    expect(all).toMatch(/^ {3}PNG ─▸ JPEG 82 +.*(\d+% (smaller|larger)|same size) ?$/m)
     expect(all).toContain('✓ test.jpg')
     expect(all).toMatch(/^ {2}(now|was) \S+ \S+ +(now|was) \S+ \S+ ?$/m)
     expect(all).toMatch(/^ {3,}o open +f \S+ +p save as preset +e continue editing +↵ Home *$/m)

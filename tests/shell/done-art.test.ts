@@ -84,9 +84,12 @@ describe('wrapWords', () => {
 
 describe('changePhrase', () => {
   it('says how much smaller or larger, or that nothing changed', () => {
-    expect(changePhrase(122_449, 76_390)).toBe('37.6% smaller')
+    expect(changePhrase(122_449, 76_390)).toBe('38% smaller')
     expect(changePhrase(100, 150)).toBe('50% larger')
     expect(changePhrase(100, 100)).toBe('same size')
+    // Whole percents, as Quality says them for the same file (B4: 107%, not 106.9%).
+    expect(changePhrase(1000, 2069)).toBe('107% larger')
+    expect(changePhrase(1000, 1004)).toBe('same size')
   })
 })
 
@@ -94,7 +97,7 @@ describe('the Done body (round 24)', () => {
   it('reads top to bottom: the strip, the bar, a blank row, then the sizes on one row', () => {
     const rows = doneBody({ palette: P, facts: cv, width: 80 })
     expect(rows).toHaveLength(12)
-    expect(text(rows[ROW.strip])).toMatch(/^ {2} PNG → JPEG +47\.4 KB saved · 38\.9% smaller $/)
+    expect(text(rows[ROW.strip])).toMatch(/^ {2} PNG → JPEG +47\.4 KB saved · 39% smaller $/)
     expect(text(rows[ROW.gap])).toBe('')
     expect(text(rows[ROW.sizes])).toMatch(/^ {2}now 74\.6 KB +was 122 KB$/)
     for (const r of [ROW.strip, ROW.sizes]) expect(width(rows[r] ?? [])).toBe(78)
@@ -119,7 +122,7 @@ describe('the Done body (round 24)', () => {
     expect(strip[3]).toMatchObject({ ch: 'P', fg: DARK.dim, bold: false })
     expect(strip[7]).toMatchObject({ ch: '→', fg: DARK.border })
     expect(strip[9]).toMatchObject({ ch: 'J', fg: DARK.fg, bold: true })
-    const at = 78 - ' 47.4 KB saved · 38.9% smaller '.length + 1
+    const at = 78 - ' 47.4 KB saved · 39% smaller '.length + 1
     expect(strip[at]).toMatchObject({ ch: '4', fg: DARK.ok, bold: true, bg: DARK.selectionBg })
   })
 
@@ -140,7 +143,7 @@ describe('the Done body (round 24)', () => {
     })
     const strip = text(rows[ROW.strip])
     expect(strip).toMatch(
-      /^ {3}PNG ─▸ JPEG 80 ─▸ 1920 wide ─▸ {2}\+ {2,}47\.4 KB saved · 38\.9% smaller $/,
+      /^ {3}PNG ─▸ JPEG 80 ─▸ 1920 wide ─▸ {2}\+ {2,}47\.4 KB saved · 39% smaller $/,
     )
     const at = cells(rows[ROW.strip])
     expect(at[3]).toMatchObject({ ch: 'P', fg: DARK.dim, bold: false })
@@ -159,7 +162,7 @@ describe('the Done body (round 24)', () => {
       links: { source: 'PNG', steps: ['JPEG 80'], slot: true },
     })
     const strip = text(rows[ROW.strip])
-    expect(strip).toMatch(/^ {3}PNG ─▸ JPEG 80 {2,}47\.4 KB saved · 38\.9% smaller $/)
+    expect(strip).toMatch(/^ {3}PNG ─▸ JPEG 80 {2,}47\.4 KB saved · 39% smaller $/)
     expect(strip).not.toContain('+')
   })
 
@@ -172,7 +175,7 @@ describe('the Done body (round 24)', () => {
     })
     expect(text(rows[ROW.strip])).not.toContain('saved')
     expect(text(rows[ROW.sizes])).toMatch(
-      /^ {2}now 74\.6 KB {3}47\.4 KB saved · 38\.9% smaller +was 122 KB$/,
+      /^ {2}now 74\.6 KB {3}47\.4 KB saved · 39% smaller +was 122 KB$/,
     )
   })
 
@@ -197,7 +200,7 @@ describe('the Done body (round 24)', () => {
     expect(text(rows[2])).toMatch(/^ {7}─▸ under 300 KB ─▸ {2}\+ {2,}$/)
     expect(cells(rows[3])[4]).toMatchObject({ bg: DARK.selectionBg })
     expect(rows).toHaveLength(13)
-    expect(text(rows.at(-1))).toContain('47.4 KB saved · 38.9% smaller')
+    expect(text(rows.at(-1))).toContain('47.4 KB saved · 39% smaller')
     for (const row of rows) expect(width(row)).toBeLessThanOrEqual(80)
   })
 
@@ -259,7 +262,7 @@ describe('the Done body (round 24)', () => {
       expect(width(rows[r] ?? [])).toBe(78)
     }
     expect(text(rows[ROW.mid])).toMatch(/^ {3}✓ photo\.jpg ╱+$/)
-    expect(text(rows[ROW.strip])).toContain('2.3 MB saved · 96.7% smaller')
+    expect(text(rows[ROW.strip])).toContain('2.3 MB saved · 97% smaller')
   })
 
   it('draws a file that grew as the band to the old length and the growth a fill, the change in orange', () => {
@@ -273,7 +276,7 @@ describe('the Done body (round 24)', () => {
       expect(row.slice(54).every((c) => c.bg === DARK.grownFill)).toBe(true)
       expect(text(rows[r])).not.toContain('╱')
     }
-    expect(text(rows[ROW.strip])).toMatch(/ \+500 KB · 45\.5% larger $/)
+    expect(text(rows[ROW.strip])).toMatch(/ \+500 KB · 45% larger $/)
     expect(cells(rows[ROW.strip]).at(-2)).toMatchObject({
       fg: DARK.larger,
       bold: true,
@@ -298,8 +301,8 @@ describe('the Done body (round 24)', () => {
 
   it('gives a narrow strip to the formats first: the change shortens, then goes', () => {
     const at = (w: number) => text(doneBody({ palette: P, facts: cv, width: w })[ROW.strip])
-    expect(at(80)).toContain('47.4 KB saved · 38.9% smaller')
-    expect(at(44)).toMatch(/PNG → JPEG .* 38\.9% smaller $/)
+    expect(at(80)).toContain('47.4 KB saved · 39% smaller')
+    expect(at(44)).toMatch(/PNG → JPEG .* 39% smaller $/)
     expect(at(44)).not.toContain('saved')
     expect(at(24)).toContain('PNG → JPEG')
     expect(at(24)).not.toContain('%')
@@ -308,7 +311,7 @@ describe('the Done body (round 24)', () => {
   it('steps back when asked to make room: a three-row bar, no half rows, no gap — five rows', () => {
     const rows = doneBody({ palette: P, facts: cv, width: 80, compact: true })
     expect(rows).toHaveLength(5)
-    expect(text(rows[0])).toMatch(/^ {2} PNG → JPEG +47\.4 KB saved · 38\.9% smaller $/)
+    expect(text(rows[0])).toMatch(/^ {2} PNG → JPEG +47\.4 KB saved · 39% smaller $/)
     expect(text(rows[2])).toMatch(/^ {3}✓ test\.jpg +╱+$/)
     expect(text(rows[4])).toMatch(/^ {2}now 74\.6 KB +was 122 KB$/)
   })

@@ -38,6 +38,19 @@ export function percentChange(from: number, to: number): SizeChange {
   }
 }
 
+/**
+ * The app's size change, in whole percents, so Quality's measured size and
+ * Done say the same number for the same file (B4, 2026-11: Quality said
+ * "107%" where Done said "106.9%"). Under half a percent is the same size.
+ * The CLI keeps `percentChange`'s one decimal (spec §3).
+ */
+export function wholePercentChange(from: number, to: number): SizeChange {
+  const change = percentChange(from, to)
+  if (change.direction === 'same' || from === 0) return change
+  const pct = Math.round(Math.abs((from - to) / from) * 100)
+  return pct === 0 ? { pct: 0, direction: 'same' } : { pct, direction: change.direction }
+}
+
 const SIZE_UNITS: Record<string, number> = {
   b: 1,
   kb: KB,

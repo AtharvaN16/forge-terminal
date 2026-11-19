@@ -72,7 +72,7 @@ describe('HistoryEntry', () => {
     expect(frame).toContain('JPEG → WebP')
     expect(frame).toContain('4.2 MB')
     expect(frame).toContain('820 KB')
-    expect(frame).toContain('80.5% smaller')
+    expect(frame).toContain('80% smaller')
   })
 
   it('renders a warning alongside a successful result', () => {

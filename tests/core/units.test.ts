@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { describeSize, formatBytes, parseSize, percentChange } from '../../src/core/units.js'
+import {
+  describeSize,
+  formatBytes,
+  parseSize,
+  percentChange,
+  wholePercentChange,
+} from '../../src/core/units.js'
 
 describe('formatBytes', () => {
   it('shows plain bytes below a kilobyte', () => {
@@ -13,6 +19,15 @@ describe('formatBytes', () => {
 
   it('keeps one decimal for small values', () => {
     expect(formatBytes(4_200_000)).toBe('4.2 MB')
+  })
+})
+
+describe('wholePercentChange (B4)', () => {
+  it('rounds to whole percents, and under half a percent is the same size', () => {
+    expect(wholePercentChange(1000, 2069)).toEqual({ pct: 107, direction: 'larger' })
+    expect(wholePercentChange(4_200_000, 820_000)).toEqual({ pct: 80, direction: 'smaller' })
+    expect(wholePercentChange(1000, 1004)).toEqual({ pct: 0, direction: 'same' })
+    expect(wholePercentChange(0, 10)).toEqual({ pct: 0, direction: 'larger' })
   })
 })
 

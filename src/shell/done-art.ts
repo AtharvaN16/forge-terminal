@@ -1,5 +1,5 @@
 import stringWidth from 'string-width'
-import { formatBytes, percentChange } from '../core/units.js'
+import { formatBytes, wholePercentChange } from '../core/units.js'
 import { blank, HOME_MARGIN, mix, type Row, type Run, width } from './home-art.js'
 import { modeColours, type Palette, type ShellMode, SYMBOLS } from './theme.js'
 import { middleEllipsis } from './width.js'
@@ -97,9 +97,9 @@ export function wrapWords(text: string, width: number): string[] {
   return out
 }
 
-/** "37.6% smaller", "45.5% larger" or "same size". */
+/** "38% smaller", "46% larger" or "same size": whole percents, as Quality says them. */
 export function changePhrase(from: number, to: number): string {
-  const { pct, direction } = percentChange(from, to)
+  const { pct, direction } = wholePercentChange(from, to)
   return direction === 'same' ? 'same size' : `${pct}% ${direction}`
 }
 
