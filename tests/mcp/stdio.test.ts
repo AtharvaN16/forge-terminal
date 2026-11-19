@@ -87,6 +87,38 @@ describe('forge mcp over stdio', () => {
     expect(mcp.unterminated()).toBe('')
   })
 
+  it('answers a line it cannot read with the JSON-RPC error, and keeps serving', async () => {
+    const mcp = startMcp()
+    const errors = () =>
+      mcp.lines
+        .map((l) => JSON.parse(l) as { id?: unknown; error?: { code: number } })
+        .filter((m) => m.error)
+    mcp.child.stdin.write('this is not json\n')
+    mcp.child.stdin.write('{"jsonrpc": "2.0", "id": 1, "meth\n')
+    mcp.child.stdin.write('[]\n')
+    mcp.child.stdin.write('{"jsonrpc":"2.0","id":9,"params":{}}\n')
+    await waitFor(() => (errors().length === 4 ? true : undefined))
+    expect(errors()).toEqual([
+      { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } },
+      { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } },
+      { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } },
+      { jsonrpc: '2.0', id: 9, error: { code: -32600, message: 'Invalid Request' } },
+    ])
+    mcp.send({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-11-25',
+        capabilities: {},
+        clientInfo: { name: 't', version: '0' },
+      },
+    })
+    expect((await mcp.response(1)).result?.protocolVersion).toBe('2025-11-25')
+    mcp.child.stdin.end()
+    expect(await mcp.exited).toBe(0)
+  })
+
   it('refuses arguments with exit 2', async () => {
     const run = await runForge(['mcp', '--port', '3000'])
     expect(run.exitCode).toBe(2)

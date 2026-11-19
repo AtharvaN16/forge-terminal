@@ -35,6 +35,7 @@ import {
   symlinkLoop,
   unreadablePath,
   unsupportedSource,
+  withArticle,
 } from '../core/errors.js'
 import { FORMATS } from '../core/formats.js'
 import { resizedSize, type Size, sizeOverLimit } from '../core/size.js'
@@ -52,10 +53,12 @@ import { displayName } from '../utils/display-path.js'
 import { deband } from './deband.js'
 import { decodedInput } from './decoded.js'
 import { distinctColours, floydSteinberg } from './dither.js'
+import { readHead } from './head.js'
 import { heicDecodable, heicInfo, looksLikeHeic } from './heic.js'
 import { loadSharp } from './libs.js'
 import { rawDecodable, rawSize, sniffRaw } from './raw.js'
 import type { Engine, Measurer } from './types.js'
+import { UNKNOWN_HEAD_BYTES, unknownKind } from './unknown-kind.js'
 
 const READS: ReadonlySet<FormatId> = new Set<FormatId>([
   'jpeg',
@@ -97,7 +100,12 @@ const DIRECT: Record<string, FormatId> = {
 function identify(path: string, meta: Metadata): FormatId {
   if (meta.format === 'heif') return meta.compression === 'av1' ? 'avif' : 'heic'
   const id = DIRECT[meta.format ?? '']
-  if (!id) throw unsupportedSource(path, meta.format ?? 'an unknown format')
+  if (!id) {
+    throw unsupportedSource(
+      path,
+      meta.format ? `${withArticle(meta.format.toUpperCase())} image` : 'an unknown format',
+    )
+  }
   return id
 }
 
@@ -206,7 +214,10 @@ async function probe(path: string): Promise<SourceInfo> {
   try {
     meta = await sharp(path).metadata()
   } catch (cause) {
-    throw corruptSource(path, cause)
+    // Sharp says the same of a BMP or a text file as of a broken JPEG, so the
+    // first bytes tell the two apart.
+    const kind = unknownKind(await readHead(path, UNKNOWN_HEAD_BYTES).catch(() => Buffer.alloc(0)))
+    throw kind ? unsupportedSource(path, kind) : corruptSource(path, cause)
   }
 
   return {
@@ -586,7 +597,7 @@ export async function measureImage(source: ImageInfo): Promise<ImageMeasure> {
       ? { upright, trimmed: 'nothing' }
       : { upright, trimmed: { width: info.width, height: info.height } }
   } catch (cause) {
-    throw isForgeError(cause) ? cause : conversionFailed(source.path, cause)
+    throw isForgeError(cause) ? cause : conversionFailed(source.path, cause, source.format)
   }
 }
 
@@ -632,7 +643,7 @@ export async function loadCropView(source: ImageInfo): Promise<CropView> {
       thumb: { width: info.width, height: info.height, rgb, ...(clear ? { alpha } : {}) },
     }
   } catch (cause) {
-    throw isForgeError(cause) ? cause : conversionFailed(source.path, cause)
+    throw isForgeError(cause) ? cause : conversionFailed(source.path, cause, source.format)
   }
 }
 
@@ -800,7 +811,7 @@ async function run(job: Job, onPhase: (progress: Progress) => void): Promise<Res
     // its hint with "run again with --debug", which the interactive shell has
     // no equivalent for. Only an unnamed failure gets the generic wrapper;
     // `run.ts` makes the same distinction the same way.
-    throw isForgeError(cause) ? cause : conversionFailed(source.path, cause)
+    throw isForgeError(cause) ? cause : conversionFailed(source.path, cause, source.format)
   }
 }
 

@@ -136,7 +136,10 @@ async function searchJob(
   const path = job.sources[0].path
   const failed = (e: unknown): Searched => ({
     kind: 'failed',
-    failure: { path, error: isForgeError(e) ? e : conversionFailed(path, e) },
+    failure: {
+      path,
+      error: isForgeError(e) ? e : conversionFailed(path, e, job.sources[0].format),
+    },
   })
 
   // Video and sound hit a size in the encode itself: arithmetic says whether

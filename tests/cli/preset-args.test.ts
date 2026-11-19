@@ -48,6 +48,50 @@ describe('--preset', () => {
     expect(e?.message).toContain('--preset')
   })
 
+  it('refuses every flag it would otherwise ignore, by name', () => {
+    for (const extra of [
+      ['--background', 'red'],
+      ['--keep-metadata'],
+      ['--dpi', '300'],
+      ['--concurrency', '3'],
+      ['--cut', '0:01-0:02'],
+      ['--mute'],
+      ['--speed', '2'],
+      ['--fps', '24'],
+      ['--bitrate', '128k'],
+      ['--loudness', '-16'],
+      ['--clean-audio'],
+      ['--separate'],
+      ['--password-stdin'],
+    ]) {
+      const e = refusalOf(['photo.png', '--preset', 'blog', ...extra])
+      expect(e?.code, extra.join(' ')).toBe('invalid-arguments')
+      expect(e?.detail).toContain(extra[0])
+    }
+  })
+
+  it('still takes what only says where and how: output, force, recursive, debug, json', () => {
+    expect(
+      parseArgs([
+        'photo.png',
+        '--preset',
+        'blog',
+        '-o',
+        'out/',
+        '--force',
+        '--recursive',
+        '--debug',
+        '--json',
+      ]),
+    ).toMatchObject({ kind: 'preset', output: 'out/', force: true, recursive: true, debug: true })
+  })
+
+  it('refuses no files, as every other command does', () => {
+    const e = refusalOf(['--preset', 'blog'])
+    expect(e?.code).toBe('invalid-arguments')
+    expect(e?.detail).toBe('No files given.')
+  })
+
   it('runs the saved preset beside the source when it saves to the same location', async () => {
     const dir = await makeTempDir()
     const source = await photo(dir)

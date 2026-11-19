@@ -4,7 +4,7 @@
  * clamped, so a typo shows as wrong input instead of a quietly different colour.
  */
 import { CSS_NAMES, XKCD_NAMES } from './colour-names.js'
-import { fromLch, oklabToRgb, type Rgb } from './space.js'
+import { fromLch, oklabToRgb, type Rgb, toHex } from './space.js'
 
 export interface Parsed {
   rgb: Rgb
@@ -17,6 +17,16 @@ export function parseColour(input: string): Parsed | undefined {
   if (s === '') return undefined
   // Hex first, so a bare `abc` reads as parseHex reads it; no name is all hex digits.
   return hex(s) ?? functional(s) ?? named(s)
+}
+
+/**
+ * A flattening background (`--background`, MCP `background`), as the colour
+ * box reads it, as the lowercase #rrggbb every engine takes. A transparency is
+ * left out: what it fills cannot be see-through. Undefined when not a colour.
+ */
+export function backgroundHex(input: string): string | undefined {
+  const rgb = parseColour(input)?.rgb
+  return rgb ? toHex(rgb).toLowerCase() : undefined
 }
 
 function hex(s: string): Parsed | undefined {

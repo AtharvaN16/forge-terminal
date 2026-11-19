@@ -152,7 +152,7 @@ export async function runJobs(
       } catch (e) {
         completed++
         const path = job.sources[0].path
-        const error = isForgeError(e) ? e : conversionFailed(path, e)
+        const error = isForgeError(e) ? e : conversionFailed(path, e, job.sources[0].format)
         const failure: InputFailure = { path, error }
         failureAt[index] = failure
         emit({ type: 'job:error', job, failure, completed, total })

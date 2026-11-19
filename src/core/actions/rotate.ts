@@ -2,6 +2,7 @@ import { placeOutput, suffixedOutputPath } from '../output-path.js'
 import type { DocumentInfo, Job, SourceInfo } from '../types.js'
 import { answer } from './destination.js'
 import type { Action, OptionSpec } from './index.js'
+import { onePdfReason } from './pdfs.js'
 
 // Page operations are pdf-only — see merge.ts's identical comment.
 const soleDocument = (sources: SourceInfo[]): DocumentInfo | undefined =>
@@ -15,7 +16,7 @@ export const rotateAction: Action = {
   verb: 'Rotating',
   hint: 'turn pages',
   appliesTo: (sources) => soleDocument(sources) !== undefined,
-  unavailable: () => 'one PDF at a time',
+  unavailable: onePdfReason,
   options: (): OptionSpec[] => [
     {
       kind: 'select',

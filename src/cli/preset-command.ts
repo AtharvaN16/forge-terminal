@@ -45,7 +45,7 @@ export async function runPresetCommand(
       failures.push({
         path: source.path,
         error: unsupportedOperation(
-          'preset',
+          'run a preset on',
           'presets work on images',
           'Try an image such as a JPEG, PNG, WebP or HEIC file.',
         ),

@@ -1,8 +1,8 @@
 import { Command, CommanderError } from 'commander'
-import { parseColour } from '../core/colour/parse.js'
+import { backgroundHex, parseColour } from '../core/colour/parse.js'
 import type { Rgb } from '../core/colour/space.js'
 import { parseAspect } from '../core/crop.js'
-import { invalidArguments, invalidDpi } from '../core/errors.js'
+import { badBackground, invalidArguments, invalidDpi } from '../core/errors.js'
 import type { BoostScale } from '../core/extension-targets.js'
 import { removeBackgroundTargetRefusal } from '../core/extension-targets.js'
 import { formatById } from '../core/formats.js'
@@ -1104,32 +1104,25 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   }
 
   if (opts.preset !== undefined) {
-    // Everything that says what to do: the preset already does.
-    const doing = [
-      ['to', '--to'],
-      ['quality', '--quality'],
-      ['maxSize', '--max-size'],
-      ['merge', '--merge'],
-      ['split', '--split'],
-      ['extract', '--extract'],
-      ['delete', '--delete'],
-      ['rotate', '--rotate'],
-      ['sharpen', '--sharpen'],
-      ['trim', '--trim'],
-      ['crop', '--crop'],
-      ['resize', '--resize'],
-      ['width', '--width'],
-      ['height', '--height'],
-      ['removeBg', '--remove-bg'],
-      ['pages', '--pages'],
-    ]
-      .filter(([key]) => opts[key as string] !== undefined && opts[key as string] !== false)
-      .map(([, flag]) => flag as string)
+    // The preset says what to do and where to save. Only where (--output),
+    // whether to replace (--force), what to read (--recursive) and how to
+    // report (--debug, --json) go beside it; any other flag would be ignored.
+    const beside = new Set(['preset', 'output', 'force', 'recursive', 'debug', 'json'])
+    const doing = program.options
+      .filter((o) => !beside.has(o.attributeName()))
+      .filter((o) => program.getOptionValueSource(o.attributeName()) === 'cli')
+      .map((o) => o.long ?? o.flags)
     if (boost !== undefined) doing.push('--boost')
     if (doing.length > 0) {
       throw invalidArguments(
         `--preset already says what to do — leave out ${doing.join(' and ')}.`,
         'Run the preset alone, or change it from Done with → continue editing.',
+      )
+    }
+    if (inputs.length === 0) {
+      throw invalidArguments(
+        'No files given.',
+        'Name a file, for example: forge photo.jpg --preset blog',
       )
     }
     return {
@@ -1142,6 +1135,9 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       debug: opts.debug === true,
     }
   }
+
+  const background = backgroundHex(String(opts.background))
+  if (background === undefined) throw badBackground(String(opts.background))
 
   // Checked ahead of every other branch below: --pages only means something
   // once a target is known, and none of the later branches (page ops, the
@@ -1220,7 +1216,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       )
     }
     const options: ConvertOptions = {
-      background: String(opts.background),
+      background,
       keepMetadata: Boolean(opts.keepMetadata),
     }
     if (opts.quality !== undefined) options.quality = parseQuality(String(opts.quality))
@@ -1272,7 +1268,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       if (refusal) throw refusal
     }
     const options: ConvertOptions = {
-      background: String(opts.background),
+      background,
       keepMetadata: Boolean(opts.keepMetadata),
     }
     if (opts.quality !== undefined) options.quality = parseQuality(String(opts.quality))
@@ -1346,7 +1342,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     if (action === 'split') {
       const raw = String(opts.split)
       const every = raw.match(/^every=(\d+)$/)
-      const at = raw.match(/^at=([\d,\s]+)$/)
+      const at = raw.match(/^at=(\s*\d+(?:\s*,\s*\d+)*\s*)$/)
       if (raw === 'every-page') pageOp.split = { mode: 'every-page' }
       else if (every?.[1] !== undefined) {
         // `every=0` matches the regex above and "0" is a truthy string, so
@@ -1396,7 +1392,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     }
 
     const compressOptions: ConvertOptions = {
-      background: String(opts.background),
+      background,
       keepMetadata: Boolean(opts.keepMetadata),
     }
 
@@ -1454,7 +1450,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   }
 
   const options: ConvertOptions = {
-    background: String(opts.background),
+    background,
     keepMetadata: Boolean(opts.keepMetadata),
   }
   if (opts.quality !== undefined) options.quality = parseQuality(String(opts.quality))

@@ -4,6 +4,7 @@ import type { ClipDeps } from '../cli/clip-command.js'
 import { endLeftoverWork, stopOnSignals } from '../cli/signals.js'
 import { invalidArguments } from '../core/errors.js'
 import { VERSION } from '../shell/theme.js'
+import { screenLines } from './framing.js'
 import {
   CardInput,
   ClipInput,
@@ -299,5 +300,6 @@ export async function runMcpServer(args: string[]): Promise<void> {
   const protocol = claimStdout()
   stopOnSignals(() => {}, { graceful: [] })
   process.stdin.once('end', () => void endLeftoverWork())
-  await createForgeServer().connect(new StdioServerTransport(process.stdin, protocol))
+  const input = process.stdin.pipe(screenLines((reply) => protocol.write(reply)))
+  await createForgeServer().connect(new StdioServerTransport(input, protocol))
 }

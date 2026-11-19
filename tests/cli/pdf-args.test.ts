@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseArgs } from '../../src/cli/args.js'
+import { execute } from '../../src/cli/execute.js'
+import { isForgeError } from '../../src/core/errors.js'
+import { makePdf, makeTempDir } from '../helpers/fixtures.js'
 
 describe('page operation flags', () => {
   it('parses --merge with several inputs', () => {
@@ -26,6 +29,24 @@ describe('page operation flags', () => {
     const intent = parseArgs(['doc.pdf', '--split', 'at=1,4'])
     if (intent.kind !== 'pageop') throw new Error('expected pageop')
     expect(intent.split).toEqual({ mode: 'points', after: [1, 4] })
+  })
+
+  it('refuses an empty split point rather than reading it as 0', () => {
+    let detail = ''
+    try {
+      parseArgs(['doc.pdf', '--split', 'at=1,,2'])
+    } catch (e) {
+      if (isForgeError(e)) detail = e.detail
+    }
+    expect(detail).toBe('--split takes every-page, every=N or at=N,N — not "at=1,,2".')
+  })
+
+  it('says a split point is out of range once, with the pages it can cut after', async () => {
+    const pdf = await makePdf(await makeTempDir(), 'doc.pdf', 3)
+    const out = await execute(parseArgs([pdf, '--split', 'at=3', '--json']), { json: true })
+    const [failure] = JSON.parse(out.stdout[0] ?? '{}').failures
+    expect(failure.detail).toBe('"3" is outside 1 and 2.')
+    expect(failure.hint).toBe('doc.pdf has 3 pages, so it can be cut after page 1 to 2.')
   })
 
   it('parses --extract with a range and --separate', () => {

@@ -25,6 +25,7 @@ export type ErrorCode =
   | 'empty-directory'
   | 'invalid-arguments'
   | 'conversion-failed'
+  | 'disk-full'
   | 'output-invalid'
   | 'not-a-directory'
   | 'symlink-loop'
@@ -203,13 +204,34 @@ export function unreadablePath(path: string, cause: unknown): ForgeError {
   })
 }
 
+/** Labels said as a word, not letter by letter. */
+const SAID_AS_WORDS = new Set(['HEIC', 'HEVC', 'FLAC', 'RAW'])
+
+/**
+ * "a" or "an" before a word, as it is said: a format label in capitals is
+ * read letter by letter (an MP4, an SVG, a PNG), unless it is said as a word
+ * (a HEIC, a FLAC); any other word by its first letter (an Opus, a WebM).
+ */
+export function withArticle(word: string): string {
+  const spelt = /^[A-Z0-9]+$/.test(word) && !SAID_AS_WORDS.has(word)
+  const an = spelt ? /^[AEFILMNORSX8]/.test(word) : /^[aeiou]/i.test(word)
+  return `${an ? 'an' : 'a'} ${word}`
+}
+
+/** What a source is, in a sentence: an image, a document, a video or a sound file. */
+export function kindWord(source: SourceInfo): string {
+  if (source.kind === 'image') return 'image'
+  if (source.kind === 'document') return 'document'
+  const sound = source.facts ? !source.facts.video : FORMATS[source.format].media === 'sound'
+  return sound ? 'sound file' : 'video'
+}
+
 export function unsupportedSource(path: string, detected: string): ForgeError {
   return new ForgeError({
     code: 'unsupported-source',
     title: 'Unsupported file type',
     detail: `${displayName(path)} is ${detected}, which Forge cannot read.`,
     short: `${displayName(path)} is ${detected}, which Forge cannot read.`,
-    hint: 'Forge 0.1 handles images only.',
   })
 }
 
@@ -483,7 +505,7 @@ export function unsupportedTarget(
   return new ForgeError({
     code: 'unsupported-target',
     title: `Can't convert ${displayName(source.path)} to ${requested}`,
-    detail: `${displayName(source.path)} is a ${FORMATS[source.format].label} ${source.kind === 'image' ? 'image' : 'document'}.`,
+    detail: `${displayName(source.path)} is ${withArticle(FORMATS[source.format].label)} ${kindWord(source)}.`,
     hint: `Available: ${available.join(', ')}`,
   })
 }
@@ -525,7 +547,7 @@ export function corruptFormatSource(path: string, format: FormatId, cause: unkno
   return new ForgeError({
     code: 'corrupt-source',
     title: `Damaged ${FORMATS[format].label}`,
-    detail: `${displayName(path)} is a ${FORMATS[format].label} file, but its content could not be read.`,
+    detail: `${displayName(path)} is ${withArticle(FORMATS[format].label)} file, but its content could not be read.`,
     short: `${displayName(path)} could not be read.`,
     hint: 'The file may be incomplete or corrupted.',
     cause,
@@ -672,6 +694,8 @@ export function classifyWriteError(path: string, cause: unknown): unknown {
   if (isForgeError(cause)) return cause
   const code = (cause as NodeJS.ErrnoException | null)?.code
   if (code !== undefined && PERMISSION_CODES.has(code)) return outputPermissionDenied(path, cause)
+  if (code === 'ENOSPC' || code === 'EDQUOT') return diskFull(path, cause)
+  if (code === 'ENAMETOOLONG') return nameTooLong(path, cause)
   return cause
 }
 
@@ -720,8 +744,38 @@ export function toNotForPages(name: string): ForgeError {
   })
 }
 
+/** The config folder cannot be written: a read-only home, or XDG_CONFIG_HOME naming a file. */
+export function settingsNotSaved(dir: string, cause: unknown): ForgeError {
+  const code = (cause as NodeJS.ErrnoException | null)?.code
+  return new ForgeError({
+    code: code !== undefined && PERMISSION_CODES.has(code) ? 'permission-denied' : 'output-invalid',
+    title: 'Settings not saved',
+    detail: `${dir} is not a folder Forge can write to.`,
+    cause,
+  })
+}
+
 export function invalidArguments(detail: string, hint?: string): ForgeError {
   return new ForgeError({ code: 'invalid-arguments', title: 'Invalid arguments', detail, hint })
+}
+
+/** `--background` (or MCP `background`) that is not a colour. */
+export function badBackground(raw: string, flag = '--background'): ForgeError {
+  return invalidArguments(
+    `${flag} takes a colour, not "${raw}".`,
+    'Try a hex code (ffffff), rgb(), hsl(), oklch() or a colour name.',
+  )
+}
+
+/** `--split at=N` past what can be cut: a split point is a page to cut after. */
+export function invalidSplitPoint(n: number, name: string, pageCount: number): ForgeError {
+  const last = Math.max(pageCount - 1, 0)
+  return new ForgeError({
+    code: 'invalid-page-range',
+    title: 'Page range not understood',
+    detail: `"${n}" is outside 1 and ${last}.`,
+    hint: `${name} has ${pageCount} pages, so it can be cut after page 1 to ${last}.`,
+  })
 }
 
 export function invalidPageRange(_input: string, detail: string, pageCount: number): ForgeError {
@@ -893,7 +947,7 @@ export function updateUnreachable(): ForgeError {
     title: 'Could not check for updates',
     detail: 'The npm registry could not be reached.',
     short: 'could not reach npm',
-    hint: 'Check your connection (and HTTPS_PROXY if you use a proxy), then run: forge update',
+    hint: 'Check your connection, then run: forge update',
     shellHint: 'Check your connection, then try again.',
   })
 }
@@ -903,7 +957,7 @@ export function extensionDownloadFailed(id: string, detail: string): ForgeError 
     code: 'extension-download-failed',
     title: 'Download failed',
     detail: `${id}: ${detail}`,
-    hint: `Check your connection (and HTTPS_PROXY if you use a proxy), then run: forge extensions add ${id}`,
+    hint: `Check your connection, then run: forge extensions add ${id}`,
     shellHint: 'Check your connection, then try again from /extensions.',
   })
 }
@@ -1234,7 +1288,17 @@ export function ffmpegInstall(platform: NodeJS.Platform = process.platform): str
   return 'brew install ffmpeg'
 }
 
-export function conversionFailed(path: string, cause: unknown): ForgeError {
+/**
+ * A conversion that threw something Forge did not name. When the system said
+ * why (an errno, or the words sharp and ffmpeg pass on from it), that is the
+ * error; only when nothing says more is it a generic "Conversion failed".
+ * `format` is the source's, when known, so a cut-off file is named by it.
+ */
+export function conversionFailed(path: string, cause: unknown, format?: FormatId): ForgeError {
+  return failureOf(path, cause, format) ?? genericFailure(path, cause)
+}
+
+function genericFailure(path: string, cause: unknown): ForgeError {
   return new ForgeError({
     code: 'conversion-failed',
     title: 'Conversion failed',
@@ -1242,6 +1306,63 @@ export function conversionFailed(path: string, cause: unknown): ForgeError {
     hint: 'Run again with --debug for the underlying error.',
     // The shell has no --debug of its own; the command line does.
     shellHint: 'Run the same conversion with forge --debug from the command line to see why.',
+    cause,
+  })
+}
+
+/** What sharp and ffmpeg say when the file they read stops short or is garbled. */
+const CUT_OFF = /premature end|truncated|unexpected end of|libpng read error|corrupt/i
+
+function failureOf(path: string, cause: unknown, format?: FormatId): ForgeError | undefined {
+  const errno = (cause as NodeJS.ErrnoException | null)?.code
+  const said = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : ''
+  // The file the system refused, when it says: the output, not the source.
+  const where = (cause as NodeJS.ErrnoException | null)?.path
+  const output = typeof where === 'string' ? where : undefined
+  if (
+    errno === 'ENOSPC' ||
+    errno === 'EDQUOT' ||
+    /no space left on device|quota exceeded/i.test(said)
+  ) {
+    return diskFull(path, cause)
+  }
+  if (errno === 'ENAMETOOLONG' || /file name too long/i.test(said)) {
+    return nameTooLong(output ?? path, cause, output === undefined)
+  }
+  if (output !== undefined && errno !== undefined && PERMISSION_CODES.has(errno)) {
+    return outputPermissionDenied(output, cause)
+  }
+  if (output !== undefined && errno === 'ENOTDIR') return outputInvalid(output, cause)
+  if (CUT_OFF.test(said)) {
+    return format ? corruptFormatSource(path, format, cause) : corruptSource(path, cause)
+  }
+  return undefined
+}
+
+export function diskFull(path: string, cause?: unknown): ForgeError {
+  return new ForgeError({
+    code: 'disk-full',
+    title: 'Disk full',
+    detail: `${displayName(path)} could not be converted: there is no space left to write it.`,
+    short: 'The disk is full.',
+    hint: 'Free up some space, or choose a different --output.',
+    shellHint: 'Free up some space, or choose a different folder.',
+    cause,
+  })
+}
+
+/** A name longer than the disk takes: an `-o` of 300 characters, say. */
+export function nameTooLong(path: string, cause?: unknown, isSource = false): ForgeError {
+  const detail = isSource
+    ? `${displayName(path)} could not be converted: the name to write it under is too long.`
+    : `${displayName(path)} is too long a name to write.`
+  return new ForgeError({
+    code: 'path-too-long',
+    title: 'Name too long',
+    detail,
+    short: isSource ? 'The name to write is too long.' : `${displayName(path)} is too long a name.`,
+    hint: 'Choose a shorter name with --output.',
+    shellHint: 'Choose a shorter name.',
     cause,
   })
 }
@@ -1414,9 +1535,15 @@ export function unexpectedError(cause: unknown): ForgeError {
  */
 export function renderError(e: ForgeError, opts: { debug?: boolean } = {}): string[] {
   const lines = [`✕ ${e.title}`, '', `  ${e.detail}`]
-  if (e.hint) lines.push('', `  ${e.hint}`)
-  if (opts.debug && e.cause instanceof Error) {
-    lines.push('', `  ${e.cause.stack ?? e.cause.message}`)
-  }
+  const cause =
+    e.cause instanceof Error
+      ? (e.cause.stack ?? e.cause.message)
+      : typeof e.cause === 'string'
+        ? e.cause
+        : undefined
+  const shown = opts.debug === true && cause !== undefined
+  // Under --debug the cause is shown, so a hint to run with --debug is not.
+  if (e.hint && !(shown && e.hint.includes('--debug'))) lines.push('', `  ${e.hint}`)
+  if (shown) lines.push('', `  ${cause}`)
   return lines
 }

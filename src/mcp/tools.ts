@@ -15,11 +15,12 @@ import { type RunReport, runIntent } from '../cli/execute.js'
 import { formatMatrix } from '../core/capabilities.js'
 import { type CardItem, card, scaleCard } from '../core/colour/card.js'
 import { wholePercents } from '../core/colour/palette.js'
-import { parseColour } from '../core/colour/parse.js'
+import { backgroundHex, parseColour } from '../core/colour/parse.js'
 import { scale } from '../core/colour/scale.js'
 import { toHex } from '../core/colour/space.js'
 import { type CropSpec, parseAspect } from '../core/crop.js'
 import {
+  badBackground,
   clipboardUnavailable,
   type ForgeError,
   invalidArguments,
@@ -152,6 +153,8 @@ export async function convertTool(
   args: ConvertArgs,
   signal?: AbortSignal,
 ): Promise<CallToolResult> {
+  const background = backgroundHex(args.background ?? '#ffffff')
+  if (background === undefined) return refuse(badBackground(args.background ?? '', 'background'))
   const asked = [
     ...(args.sharpen === true ? ['sharpen'] : []),
     ...(args.boost !== undefined ? ['boost'] : []),
@@ -189,7 +192,7 @@ export async function convertTool(
       inputs: args.paths,
       trim: args.trim === true,
       options: {
-        background: args.background ?? '#ffffff',
+        background,
         keepMetadata: args.keepMetadata ?? false,
         ...(args.quality === undefined ? {} : { quality: args.quality }),
       },
@@ -226,7 +229,7 @@ export async function convertTool(
       inputs: args.paths,
       target: to,
       options: {
-        background: args.background ?? '#ffffff',
+        background,
         keepMetadata: args.keepMetadata ?? false,
         ...(args.quality === undefined ? {} : { quality: args.quality }),
       },
@@ -243,7 +246,7 @@ export async function convertTool(
     inputs: args.paths,
     target: to,
     options: {
-      background: args.background ?? '#ffffff',
+      background,
       keepMetadata: args.keepMetadata ?? false,
       ...(args.quality === undefined ? {} : { quality: args.quality }),
     },

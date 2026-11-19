@@ -316,7 +316,7 @@ async function run(
   } catch (e) {
     await sweep(leftovers)
     if (signal?.aborted || isForgeError(e)) throw e
-    throw conversionFailed(source.path, e)
+    throw conversionFailed(source.path, e, source.format)
   }
   await sweep(leftovers.slice(1))
 

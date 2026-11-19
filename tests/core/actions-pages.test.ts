@@ -67,6 +67,13 @@ describe('appliesTo', () => {
     }
   })
 
+  it('says PDFs only for an image, and one PDF at a time for two PDFs', () => {
+    for (const action of [splitAction, extractAction, deleteAction, rotateAction]) {
+      expect(unavailableReason(action, [image])).toBe('PDFs only')
+      expect(unavailableReason(action, [doc('/a.pdf'), doc('/b.pdf')])).toBe('one PDF at a time')
+    }
+  })
+
   it('does not offer split on a one-page document', () => {
     expect(splitAction.appliesTo([doc('/a.pdf', 1)])).toBe(false)
     expect(unavailableReason(splitAction, [doc('/a.pdf', 1)])).toBe('only one page')

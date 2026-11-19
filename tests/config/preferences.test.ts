@@ -216,3 +216,49 @@ describe('transcribeFormat', () => {
     expect(bad.warning).toContain('transcribeFormat')
   })
 })
+
+describe('saving where it cannot, or over a broken file', () => {
+  it('keeps a broken config as config.json.bak before writing over it', async () => {
+    const broken = '{"defaultOutput": "~/out", "theme": "dark", "quality": '
+    await write(broken)
+    await savePreferences({ theme: 'light' })
+    expect(await readFile(join(dir, 'forge', 'config.json.bak'), 'utf8')).toBe(broken)
+    expect(JSON.parse(await readFile(join(dir, 'forge', 'config.json'), 'utf8'))).toEqual({
+      theme: 'light',
+    })
+  })
+
+  it('makes no backup of a good config', async () => {
+    await write('{"theme": "dark"}')
+    await savePreferences({ theme: 'light' })
+    expect(await readdir(join(dir, 'forge'))).toEqual(['config.json'])
+  })
+
+  it('says settings were not saved when the config folder is a file', async () => {
+    const file = join(dir, 'not-a-folder')
+    await writeFile(file, '')
+    process.env.XDG_CONFIG_HOME = file
+    await expect(savePreferences({ theme: 'light' })).rejects.toMatchObject({
+      title: 'Settings not saved',
+      detail: `${join(file, 'forge')} is not a folder Forge can write to.`,
+    })
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'says settings were not saved when the folder is read-only',
+    async () => {
+      const locked = join(dir, 'locked')
+      await mkdir(locked)
+      await chmod(locked, 0o555)
+      process.env.XDG_CONFIG_HOME = locked
+      try {
+        await expect(savePreferences({ theme: 'light' })).rejects.toMatchObject({
+          code: 'permission-denied',
+          title: 'Settings not saved',
+        })
+      } finally {
+        await chmod(locked, 0o755)
+      }
+    },
+  )
+})

@@ -107,6 +107,15 @@ describe('renderError', () => {
     const e = conversionFailed('/tmp/x.png', new Error('vips exploded'))
     expect(renderError(e, { debug: true }).join('\n')).toContain('vips exploded')
   })
+
+  it('does not ask for --debug while already in it', () => {
+    const e = conversionFailed('/tmp/x.png', new Error('vips exploded'))
+    expect(renderError(e).join('\n')).toContain('--debug')
+    expect(renderError(e, { debug: true }).join('\n')).not.toContain('--debug')
+    expect(renderError(conversionFailed('/tmp/x.png', 'no result'), { debug: true })).toContain(
+      '  no result',
+    )
+  })
 })
 
 describe('refusing to compress', () => {
@@ -469,5 +478,15 @@ describe('transcribe refusals name the recogniser that refused', () => {
     expect(languageUnsupported('xx', 'darwin', 'whisper').detail).toBe(
       'The whisper extension does not support xx.',
     )
+  })
+})
+
+describe('network hints', () => {
+  it('never name a proxy setting Forge does not read', async () => {
+    const { extensionDownloadFailed, updateUnreachable } = await import('../../src/core/errors.js')
+    for (const e of [updateUnreachable(), extensionDownloadFailed('boost', 'offline')]) {
+      expect(e.hint).not.toContain('PROXY')
+      expect(e.hint).toMatch(/^Check your connection, then run: forge /)
+    }
   })
 })

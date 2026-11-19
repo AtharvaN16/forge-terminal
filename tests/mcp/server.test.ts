@@ -30,6 +30,7 @@ import {
   makeTempDir,
   makeTransparentPng,
 } from '../helpers/fixtures.js'
+import { ffmpegHere, makeClip } from '../helpers/media.js'
 import { pinPlatform } from '../helpers/platform.js'
 
 const LOCKED = fileURLToPath(new URL('../fixtures/locked-hunter2.pdf', import.meta.url))
@@ -503,6 +504,19 @@ describe('forge_pdf', () => {
   })
 })
 
+describe('forge_convert background', () => {
+  it('refuses a background that is not a colour before touching a file', async () => {
+    const dir = await makeTempDir()
+    const png = await makeTransparentPng(dir, 'a.png')
+    for (const to of ['jpeg', 'png']) {
+      const out = await call('forge_convert', { paths: [png], to, background: 'notacolour' })
+      expect(out.isError).toBe(true)
+      expect(out.doc.failures[0]?.code).toBe('invalid-arguments')
+    }
+    expect(await readdir(dir)).toEqual(['a.png'])
+  })
+})
+
 describe('forge_probe and forge_formats', () => {
   it('probes with the same facts as the CLI', async () => {
     const dir = await makeTempDir()
@@ -525,6 +539,30 @@ describe('forge_probe and forge_formats', () => {
     expect(out.isError).toBe(false)
     expect(out.text).toContain('a.docx: docx, ')
     expect(out.text).not.toMatch(/0 pages|undefined/)
+  })
+
+  it.skipIf(!ffmpegHere)('probes one file of every kind in one call', async () => {
+    const dir = await makeTempDir()
+    const paths = [
+      await makeJpeg(dir, 'a.jpg'),
+      await makePdf(dir, 'b.pdf', 2),
+      await makeDocx(dir, 'c.docx'),
+      await makeClip({ ext: 'mp4' }),
+      await makeClip({ soundOnly: true, ext: 'mp3' }),
+    ]
+    const out = await call<ProbeJson>('forge_probe', { paths })
+    expect(out.text).not.toMatch(/validation/i)
+    expect(out.isError).toBe(false)
+    expect(out.doc.probes.map((p) => p.kind)).toEqual([
+      'image',
+      'document',
+      'document',
+      'media',
+      'media',
+    ])
+    expect(out.doc.probes[3]).toMatchObject({ width: 320, height: 240, fps: 30 })
+    expect(out.doc.probes[3]?.duration).toBeGreaterThan(1)
+    expect(out.doc.probes[4]?.duration).toBeGreaterThan(1)
   })
 
   it('lists formats from the engines', async () => {

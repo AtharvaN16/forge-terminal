@@ -1,5 +1,5 @@
 import type { Pixels } from '../core/colour/palette.js'
-import { corruptSource, isForgeError, notAnImage } from '../core/errors.js'
+import { corruptSource, isForgeError, notAnImage, withArticle } from '../core/errors.js'
 import { FORMATS } from '../core/formats.js'
 import type { ImageInfo } from '../core/types.js'
 import { decodedInput } from './decoded.js'
@@ -17,7 +17,7 @@ export async function samplePixels(
   longest = 192,
 ): Promise<{ source: ImageInfo; pixels: Pixels }> {
   const source = await probe(path)
-  if (source.kind !== 'image') throw notAnImage(path, `a ${FORMATS[source.format].label}`)
+  if (source.kind !== 'image') throw notAnImage(path, withArticle(FORMATS[source.format].label))
   const opened = await decodedInput(path, source.format)
   try {
     const sharp = await loadSharp()

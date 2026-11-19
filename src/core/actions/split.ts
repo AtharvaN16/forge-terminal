@@ -4,6 +4,7 @@ import { cutsToRanges } from '../pages.js'
 import type { DocumentInfo, Job, SourceInfo } from '../types.js'
 import { answer } from './destination.js'
 import type { Action, OptionSpec } from './index.js'
+import { onePdfReason } from './pdfs.js'
 
 // Page operations are pdf-only — see merge.ts's identical comment.
 const soleDocument = (sources: SourceInfo[]): DocumentInfo | undefined =>
@@ -18,7 +19,7 @@ export const splitAction: Action = {
   hint: 'into several files',
   appliesTo: (sources) => (soleDocument(sources)?.pages ?? 0) > 1,
   unavailable: (sources) =>
-    soleDocument(sources) === undefined ? 'one PDF at a time' : 'only one page',
+    soleDocument(sources) === undefined ? onePdfReason(sources) : 'only one page',
   options(sources): OptionSpec[] {
     const doc = soleDocument(sources)
     if (!doc) return []
