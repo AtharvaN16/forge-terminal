@@ -17,6 +17,7 @@ import {
   invalidArguments,
   invalidPageRange,
   isForgeError,
+  nothingToSplit,
   unsupportedCompress,
   unsupportedOperation,
 } from '../core/errors.js'
@@ -197,7 +198,11 @@ function pageOpValues(intent: PageOpIntent, sources: SourceInfo[]): Record<strin
     throw invalidArguments('--split needs a mode: every-page, every=N or at=N,N.')
   }
   if (spec.mode === 'every-page') return { cuts: everyPageCuts(pageCount) }
-  if (spec.mode === 'every-n') return { cuts: everyNCuts(pageCount, spec.n) }
+  if (spec.mode === 'every-n') {
+    const cuts = everyNCuts(pageCount, spec.n)
+    if (cuts.length === 0 && doc) throw nothingToSplit(doc.path, pageCount)
+    return { cuts }
+  }
 
   // spec.mode === 'points' — validated here, the same way parseRanges
   // validates ranges: out of bounds is an error naming the page count, never

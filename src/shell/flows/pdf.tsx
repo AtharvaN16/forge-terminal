@@ -439,11 +439,20 @@ export function PdfFlow({
   const submitSplitN = (raw: string) => {
     if (!doc) return
     const n = Number(raw.trim())
-    if (!Number.isInteger(n) || n < 1) {
+    if (!Number.isInteger(n)) {
       setFieldError({
         title: 'Not a number',
         reason: `${raw.trim() || 'that'} is not a whole number of pages.`,
       })
+      return
+    }
+    if (n < 1) {
+      setFieldError({ title: 'Too few pages', reason: 'Use 1 or more.' })
+      return
+    }
+    // N at or past the page count makes one file: a copy, not a split.
+    if (n >= doc.pages) {
+      setFieldError({ title: 'Too many pages', reason: 'That would make one file.' })
       return
     }
     setFieldError(undefined)
@@ -452,6 +461,11 @@ export function PdfFlow({
   }
 
   const submitSplitCuts = (cuts: number[]) => {
+    if (cuts.length === 0) {
+      setPagesError({ title: 'No cuts', reason: 'Place at least one cut.' })
+      return
+    }
+    setPagesError(undefined)
     setValues((v) => ({ ...v, cuts }))
     setStep('confirm')
   }
@@ -805,10 +819,14 @@ export function PdfFlow({
             selected={[]}
             cuts={numberArray(values.cuts)}
             onSubmit={submitSplitCuts}
-            onCancel={() => setStep('options')}
+            onCancel={() => {
+              setPagesError(undefined)
+              setStep('options')
+            }}
             width={width}
             height={height}
           />
+          {pagesError ? <Refused refusal={pagesError} width={width} /> : null}
           <HintBar
             width={width}
             pairs={[

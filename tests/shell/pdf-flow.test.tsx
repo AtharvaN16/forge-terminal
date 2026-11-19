@@ -676,6 +676,51 @@ describe('/pdf, a refusal of what was typed (E5·b)', () => {
   })
 })
 
+// QA 05 #12: both went on to "Split into 1 file" and saved a copy.
+describe('/pdf split that would make one file', () => {
+  it('refuses every N pages when N covers the whole document', async () => {
+    const { stdin, lastFrame, onDone } = mount([doc('/docs/r.pdf', 7)])
+    stdin.write(ENTER) // Split
+    await settle()
+    stdin.write(DOWN + ENTER) // Every N pages
+    await settle()
+    stdin.write('7')
+    await settle()
+    stdin.write(ENTER)
+    await settle()
+    const out = plain(lastFrame())
+    expect(out).toMatch(/Too many pages {3}That would make one file\./)
+    expect(out).toMatch(/^ {2}Pages per file/m)
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  it('says 0 is too few, not that it is no whole number', async () => {
+    const { stdin, lastFrame } = mount([doc('/docs/r.pdf', 7)])
+    stdin.write(ENTER)
+    await settle()
+    stdin.write(DOWN + ENTER)
+    await settle()
+    stdin.write('0')
+    await settle()
+    stdin.write(ENTER)
+    await settle()
+    expect(plain(lastFrame())).toMatch(/Too few pages {3}Use 1 or more\./)
+  })
+
+  it('refuses the grid with no cut placed', async () => {
+    const { stdin, lastFrame } = mount([doc('/docs/r.pdf', 7)])
+    stdin.write(ENTER) // Split
+    await settle()
+    stdin.write(DOWN + DOWN + ENTER) // At points I choose
+    await settle()
+    stdin.write(ENTER)
+    await settle()
+    const out = plain(lastFrame())
+    expect(out).toMatch(/No cuts {3}Place at least one cut\./)
+    expect(out).toMatch(/^ {2}Where to split/m)
+  })
+})
+
 describe('merge’s title counts what is in the list', () => {
   it('says one file fewer the moment x removes one', async () => {
     const { stdin, lastFrame } = mount([
