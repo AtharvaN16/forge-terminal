@@ -9,7 +9,7 @@ import { parseArgs } from '../../src/cli/args.js'
 import { execute } from '../../src/cli/execute.js'
 import { closeExtensionServers } from '../../src/extensions/run.js'
 import { fakeExtensions } from '../helpers/fake-extension.js'
-import { makeJpeg, makeTempDir, makeTransparentPng } from '../helpers/fixtures.js'
+import { makeJpeg, makeNoiseImage, makeTempDir, makeTransparentPng } from '../helpers/fixtures.js'
 import { ffmpegHere, makeClip } from '../helpers/media.js'
 import { pinArch, pinPlatform } from '../helpers/platform.js'
 
@@ -145,5 +145,72 @@ describe('-o naming a media edit’s format', () => {
     const out = await forge(src, '--resize', '50%', '-o', join(dir, 'x.mp4'))
     expect(out.exitCode).toBe(2)
     expect(existsSync(join(dir, 'x.mp4'))).toBe(false)
+  })
+})
+
+describe('-o naming the format for a plain conversion and a compression', () => {
+  it('photo.jpg -o y.png converts to PNG', async () => {
+    const dir = await makeTempDir()
+    const src = await makeJpeg(dir, 'photo.jpg')
+    const out = await forge(src, '-o', join(dir, 'y.png'))
+    expect(out.stderr).toEqual([])
+    expect(out.exitCode).toBe(0)
+    expect(await formatOf(join(dir, 'y.png'))).toBe('png')
+  })
+
+  it('a JPEG with --max-size 100kb -o x.webp writes WebP', async () => {
+    const dir = await makeTempDir()
+    const src = await makeJpeg(dir, 'photo.jpg')
+    const out = await forge(src, '--max-size', '100kb', '-o', join(dir, 'x.webp'))
+    expect(out.stderr).toEqual([])
+    expect(out.exitCode).toBe(0)
+    expect(await formatOf(join(dir, 'x.webp'))).toBe('webp')
+  })
+
+  it('a JPEG with -q 50 -o x.avif writes AVIF', async () => {
+    const dir = await makeTempDir()
+    const src = await makeJpeg(dir, 'photo.jpg')
+    const out = await forge(src, '-q', '50', '-o', join(dir, 'x.avif'))
+    expect(out.exitCode).toBe(0)
+    expect(await formatOf(join(dir, 'x.avif'))).toBe('heif')
+  })
+
+  it('a JPEG with -q 50 -o small.jpeg still compresses, as a JPEG', async () => {
+    const dir = await makeTempDir()
+    const src = await makeNoiseImage(dir, 'photo.jpg', 64, 'jpeg')
+    const out = await forge(src, '-q', '50', '-o', join(dir, 'small.jpeg'))
+    expect(out.exitCode).toBe(0)
+    expect(await formatOf(join(dir, 'small.jpeg'))).toBe('jpeg')
+  })
+
+  it('--max-size with --to webp -o x.png is still refused', async () => {
+    const dir = await makeTempDir()
+    const src = await makeJpeg(dir, 'photo.jpg')
+    const out = await forge(src, '--max-size', '100kb', '-t', 'webp', '-o', join(dir, 'x.png'))
+    expect(out.exitCode).toBe(2)
+    expect(existsSync(join(dir, 'x.png'))).toBe(false)
+  })
+
+  it('a name with no format extension still needs --to', async () => {
+    const dir = await makeTempDir()
+    const src = await makeJpeg(dir, 'photo.jpg')
+    expect(() => parseArgs([src, '-o', join(dir, 'y.bin')])).toThrow(/target format/)
+  })
+})
+
+describe('-o with a leading ~', () => {
+  it('~/… is the home folder, for conversions, transcribe and watch', async () => {
+    const { homedir } = await import('node:os')
+    const convert = parseArgs(['photo.jpg', '-t', 'png', '-o', '~/out/y.png'])
+    expect(convert).toMatchObject({ output: join(homedir(), 'out', 'y.png') })
+    expect(parseArgs(['photo.jpg', '-t', 'png', '-o', '~'])).toMatchObject({ output: homedir() })
+    expect(parseArgs(['transcribe', 'talk.mp4', '-o', '~/notes'])).toMatchObject({
+      output: join(homedir(), 'notes'),
+    })
+    expect(parseArgs(['watch', 'in', '-t', 'png', '-o', '~/w'])).toMatchObject({
+      output: join(homedir(), 'w'),
+    })
+    // Only a leading ~ means home.
+    expect(parseArgs(['photo.jpg', '-t', 'png', '-o', 'a~/b'])).toMatchObject({ output: 'a~/b' })
   })
 })

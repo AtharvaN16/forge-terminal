@@ -50,4 +50,43 @@ describe('one page out, -o a file name', () => {
       'three-3.png',
     ])
   })
+
+  it('several pages with -o pages.png write pages-1.png… beside it, not a folder', async () => {
+    const dir = await makeTempDir()
+    const src = await makePdf(dir, 'three.pdf', 3)
+    const out = await forge(src, '--to', 'png', '--dpi', '36', '-o', join(dir, 'o', 'pages.png'))
+    expect(out.exitCode).toBe(0)
+    expect((await readdir(join(dir, 'o'))).sort()).toEqual([
+      'pages-1.png',
+      'pages-2.png',
+      'pages-3.png',
+    ])
+  })
+
+  it('pads to the widest page number, as the default names do', async () => {
+    const dir = await makeTempDir()
+    const src = await makePdf(dir, 'twelve.pdf', 12)
+    const out = await forge(
+      src,
+      '--to',
+      'jpg',
+      '--pages',
+      '2,10',
+      '--dpi',
+      '36',
+      '-o',
+      join(dir, 'p.jpg'),
+    )
+    expect(out.exitCode).toBe(0)
+    const names = (await readdir(dir)).filter((n) => n.startsWith('p-')).sort()
+    expect(names).toEqual(['p-02.jpg', 'p-10.jpg'])
+  })
+
+  it('-o pages.png with no --to writes PNGs', async () => {
+    const dir = await makeTempDir()
+    const src = await makePdf(dir, 'two.pdf', 2)
+    const out = await forge(src, '--dpi', '36', '-o', join(dir, 'pages.png'))
+    expect(out.exitCode).toBe(0)
+    expect((await sharp(join(dir, 'pages-2.png')).metadata()).format).toBe('png')
+  })
 })

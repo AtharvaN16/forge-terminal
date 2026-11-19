@@ -1,11 +1,14 @@
+import { extname } from 'node:path'
 import { Command, CommanderError } from 'commander'
+import { expandTilde } from '../config/preferences.js'
 import { backgroundHex, parseColour } from '../core/colour/parse.js'
 import type { Rgb } from '../core/colour/space.js'
 import { parseAspect } from '../core/crop.js'
 import { badBackground, invalidArguments, invalidDpi } from '../core/errors.js'
 import type { BoostScale } from '../core/extension-targets.js'
 import { removeBackgroundTargetRefusal } from '../core/extension-targets.js'
-import { formatById } from '../core/formats.js'
+import { formatById, formatsWithExtension } from '../core/formats.js'
+import { looksLikeDirectory } from '../core/output-path.js'
 import { RESIZE_MAX } from '../core/resize.js'
 import { parseCut } from '../core/timecode.js'
 import { DEFAULT_DETAIL, DETAILS, type Detail } from '../core/transcribe/detail.js'
@@ -588,7 +591,7 @@ function parseTranscribeArgs(argv: string[]): TranscribeIntent {
     if (a === '--debug') intent.debug = true
     else if (a === '--force' || a === '-f') intent.force = true
     else if (a === '--language' || a === '-l') intent.language = value(a, i++)
-    else if (a === '--output' || a === '-o') intent.output = value(a, i++)
+    else if (a === '--output' || a === '-o') intent.output = expandTilde(value(a, i++))
     else if (a === '--detail') {
       const detail = value(a, i++).toLowerCase()
       if (!(DETAILS as readonly string[]).includes(detail)) {
@@ -654,7 +657,7 @@ function parseWatchArgs(argv: string[]): WatchIntent {
     else if (a === '--new-only') intent.newOnly = true
     else if (a === '--to' || a === '-t') target = parseTarget(value(a, i++))
     else if (a === '--quality' || a === '-q') extra.quality = parseQuality(value(a, i++))
-    else if (a === '--output' || a === '-o') extra.output = value(a, i++)
+    else if (a === '--output' || a === '-o') extra.output = expandTilde(value(a, i++))
     else if (a === '--dpi') {
       const raw = value(a, i++)
       const dpi = Number(raw)
@@ -1013,7 +1016,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     .description('Convert — transform your files from the terminal')
     .argument('[inputs...]', 'files, folders or globs')
     .option('-t, --to <format>', 'target format')
-    .option('-o, --output <path>', 'output file or directory')
+    .option('-o, --output <path>', 'output file or directory; its extension sets the format')
     .option('-q, --quality <n>', 'quality for lossy formats, 1-100')
     .option('--background <colour>', 'fill colour when flattening transparency', '#ffffff')
     .option('--keep-metadata', 'preserve EXIF and GPS data', false)
@@ -1048,7 +1051,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     .option('--loudness <LUFS>', 'audio: even out loudness to this level, e.g. -16')
     .option('--clean-audio', 'video or audio: take out rumble and hiss, then even the level')
     .option('--preset <name>', 'run a preset saved from Done, e.g. --preset blog')
-    .option('--pages <ranges>', 'with --to, which pages to render, e.g. 3-7,12')
+    .option('--pages <ranges>', 'which pages to render, e.g. 3-7,12')
     .option('--dpi <n>', 'rasterisation resolution, 36-600', '150')
     .option('--password-stdin', "read an encrypted PDF's password from stdin")
     .option('--json', 'print one JSON document on stdout instead of text')
@@ -1093,6 +1096,18 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   const inputs = program.args
   // There is no stdout mode: `-o -` made a folder named `-`.
   if (opts.output === '-') throw invalidArguments('-o needs a file or folder, not -.')
+  // A quoted `-o "~/x"` reaches here unexpanded; it means home, as in the app.
+  if (opts.output !== undefined) opts.output = expandTilde(String(opts.output))
+  /**
+   * `-o y.png` with no `--to` says PNG. Only a conversion's target is taken
+   * from it here; an edit, an extension job and a compression read it once
+   * the sources are known (cli/execute.ts), since there it may name the
+   * source's own format.
+   */
+  const outputNamed =
+    opts.output === undefined || looksLikeDirectory(String(opts.output))
+      ? undefined
+      : formatsWithExtension(extname(String(opts.output)))[0]?.id
 
   if (opts.formats) return { kind: 'formats' }
   const media = parseMediaFlags(opts)
@@ -1142,7 +1157,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   // Checked ahead of every other branch below: --pages only means something
   // once a target is known, and none of the later branches (page ops, the
   // shell fallback, compression) have anywhere to put it.
-  if (opts.pages !== undefined && opts.to === undefined) {
+  if (opts.pages !== undefined && opts.to === undefined && outputNamed === undefined) {
     throw invalidArguments('--pages needs --to: it chooses which pages to render.')
   }
 
@@ -1435,7 +1450,8 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     return compress
   }
 
-  if (!opts.to) {
+  const to = opts.to ? parseTarget(String(opts.to)) : outputNamed
+  if (to === undefined) {
     throw invalidArguments(
       'No target format given.',
       'Add --to <format>, for example: forge photo.jpg --to webp',
@@ -1465,7 +1481,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   const intent: Intent = {
     kind: 'convert',
     inputs,
-    target: parseTarget(String(opts.to)),
+    target: to,
     options,
     force: Boolean(opts.force),
     recursive: Boolean(opts.recursive),

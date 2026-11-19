@@ -25,7 +25,7 @@ import { type PlanEvent, runPlan } from '../core/execute-jobs.js'
 import { boostScaleRefusal, removeBackgroundTargetRefusal } from '../core/extension-targets.js'
 import { finishedOf, finishNotice, type Notice } from '../core/finish-notice.js'
 import { FORMATS, formatsWithExtension, primaryExtension } from '../core/formats.js'
-import { looksLikeDirectory, resolveOutputPath } from '../core/output-path.js'
+import { looksLikeDirectory, rasterOutputPaths, resolveOutputPath } from '../core/output-path.js'
 import { buildPlan } from '../core/plan.js'
 import { probeFiles } from '../core/probe-report.js'
 import {
@@ -332,7 +332,9 @@ async function buildRasterJob(
       dpi: String(intent.dpi ?? 150),
       ...(intent.options.quality === undefined ? {} : { quality: intent.options.quality }),
       ...(intent.pages === undefined ? {} : { pages: intent.pages }),
-      ...(intent.output === undefined ? {} : { destination: intent.output }),
+      ...(intent.output === undefined || !looksLikeDirectory(intent.output)
+        ? {}
+        : { destination: intent.output }),
       ...(sourceRoot === undefined ? {} : { sourceRoot }),
     })
   } catch (e) {
@@ -349,14 +351,14 @@ async function buildRasterJob(
   // plan() has no password field to fill in (see the note above) — this is
   // the one field this function adds on top of what it returned.
   if (password !== undefined) job.options.password = password
-  // One page out and `-o` names a file: that file, as for any one-output
-  // conversion (spec §9), not a folder of that name.
-  if (
-    job.outputs.length === 1 &&
-    intent.output !== undefined &&
-    !looksLikeDirectory(intent.output)
-  ) {
-    job.outputs = [resolve(intent.output)]
+  // `-o` names a file: one page out is that file, as for any one-output
+  // conversion (spec §9); several are numbered after it, beside it
+  // (`pages.png` → `pages-1.png`…), never a folder of that name.
+  if (intent.output !== undefined && !looksLikeDirectory(intent.output)) {
+    job.outputs =
+      job.outputs.length === 1
+        ? [resolve(intent.output)]
+        : rasterOutputPaths(resolve(intent.output), job.options.pages ?? [], intent.target)
   }
   return { job }
 }
@@ -477,6 +479,35 @@ async function runPageOp(intent: PageOpIntent, opts: ExecuteOptions): Promise<Ru
  */
 async function runCompress(intent: CompressIntent, opts: ExecuteOptions): Promise<RunReport> {
   const resolved = await resolveInputs(intent.inputs, { recursive: intent.recursive })
+
+  // `-o x.webp` on a JPEG names another format: that is a conversion at this
+  // quality or size, not a JPEG written under a WebP name.
+  const named =
+    intent.output === undefined || looksLikeDirectory(intent.output)
+      ? []
+      : formatsWithExtension(extname(intent.output))
+  const target = named[0]
+  if (target !== undefined && resolved.sources.some((s) => !named.some((f) => f.id === s.format))) {
+    return runConvert(
+      {
+        kind: 'convert',
+        inputs: intent.inputs,
+        target: target.id,
+        options: {
+          ...intent.options,
+          ...(intent.quality === undefined ? {} : { quality: intent.quality }),
+        },
+        force: intent.force,
+        recursive: intent.recursive,
+        debug: intent.debug,
+        dpi: intent.dpi ?? 150,
+        ...(intent.output === undefined ? {} : { output: intent.output }),
+        ...(intent.maxBytes === undefined ? {} : { maxBytes: intent.maxBytes }),
+        ...(intent.concurrency === undefined ? {} : { concurrency: intent.concurrency }),
+      },
+      opts,
+    )
+  }
 
   const jobs: Job[] = []
   const refusals: InputFailure[] = []

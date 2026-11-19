@@ -211,7 +211,7 @@ Forge stores preferences at `~/.config/forge/config.json`, or
 
 ```bash
 forge config list                    # show every setting and where it lives
-forge config set output ~/Desktop    # default output folder
+forge config set output ~/Desktop    # default output folder, made on first save
 forge config set theme light         # dark or light
 forge config set quality 80          # what the quality slider opens on
 forge config set update-check off    # stop the once-a-day update check
@@ -331,7 +331,8 @@ forge *.jpg --max-size 1mb          # a whole folder
 ```
 
 `--quality` without `--to` compresses; with `--to` it converts, as it always
-has. `--quality` and `--max-size` are mutually exclusive — they ask the same
+has. So does an `-o` whose extension names another format: `forge photo.jpg
+--max-size 100kb -o small.webp` writes a WebP that fits. `--quality` and `--max-size` are mutually exclusive — they ask the same
 question two ways, and Forge will not guess which wins.
 
 A PNG or GIF is compressed by cutting it to fewer colours, which is what
@@ -683,6 +684,10 @@ $ forge big.pdf --to png --pages 1,2      # big.pdf has 300 pages
   4.2 KB → 928 B total
 ```
 
+`-o` naming a file numbers the pages after it, in its folder: `-o
+out/pages.png` writes `out/pages-1.png`, `out/pages-2.png`… One page out is
+`out/pages.png` itself.
+
 ### image → PDF
 
 ```
@@ -899,8 +904,8 @@ forge <inputs...> --to <format> [options]
 
 | Flag | Meaning |
 | --- | --- |
-| `-t, --to <format>` | target format (required) |
-| `-o, --output <path>` | output file or directory |
+| `-t, --to <format>` | target format (without it, the format `-o`'s extension names) |
+| `-o, --output <path>` | output file or directory; a leading `~` is home |
 | `-q, --quality <n>` | 1–100, lossy targets only, **requires `--to`** |
 | `--background <css>` | fill colour when flattening alpha (default white) |
 | `--keep-metadata` | preserve EXIF/GPS instead of stripping it |
