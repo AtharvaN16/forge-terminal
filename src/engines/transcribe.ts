@@ -22,6 +22,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { guardChild } from '../core/children.js'
 import {
   conversionFailed,
   type ForgeError,
@@ -290,11 +291,13 @@ async function exec(
     // A script (whisper's helper) runs on the Node Forge runs on; a program (Apple's) runs itself.
     const script = /\.[cm]?js$/.test(helper.path)
     const [cmd, argv] = script ? [process.execPath, [helper.path, ...args]] : [helper.path, args]
-    const child = spawn(cmd, argv, {
-      stdio: [whisper ? 'pipe' : 'ignore', 'pipe', 'ignore'],
-      env,
-      windowsHide: true,
-    })
+    const child = guardChild(
+      spawn(cmd, argv, {
+        stdio: [whisper ? 'pipe' : 'ignore', 'pipe', 'ignore'],
+        env,
+        windowsHide: true,
+      }),
+    )
     // Closed early when the helper is gone; nothing to say about that.
     child.stdin?.on('error', () => {})
     let result: Line | undefined
@@ -465,24 +468,26 @@ async function soundOf(
   const out = join(dir, 'sound.wav')
   try {
     await new Promise<void>((resolve, reject) => {
-      const child = spawn(
-        ffmpeg,
-        [
-          '-nostdin',
-          '-v',
-          'error',
-          '-i',
-          path,
-          '-vn',
-          '-ac',
-          '1',
-          '-ar',
-          '16000',
-          '-c:a',
-          'pcm_s16le',
-          out,
-        ],
-        { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
+      const child = guardChild(
+        spawn(
+          ffmpeg,
+          [
+            '-nostdin',
+            '-v',
+            'error',
+            '-i',
+            path,
+            '-vn',
+            '-ac',
+            '1',
+            '-ar',
+            '16000',
+            '-c:a',
+            'pcm_s16le',
+            out,
+          ],
+          { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
+        ),
       )
       let err = ''
       child.stderr?.setEncoding('utf8').on('data', (d: string) => {

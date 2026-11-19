@@ -1,4 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
+import { guardChild } from '../core/children.js'
 import {
   boostTooLarge,
   boostTooSlow,
@@ -184,7 +185,7 @@ function runOne(
   return new Promise((resolve, reject) => {
     const [cmd, argv] =
       ext.kind === 'node' ? [process.execPath, [ext.entry, ...args]] : [ext.entry, args]
-    const child = spawn(cmd, argv, { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = guardChild(spawn(cmd, argv, { stdio: ['ignore', 'pipe', 'pipe'] }))
     let out = ''
     let err = ''
     let settled = false
@@ -295,7 +296,7 @@ class Server {
   constructor(readonly ext: RunnableExtension) {
     const [cmd, argv] =
       ext.kind === 'node' ? [process.execPath, [ext.entry, '--serve']] : [ext.entry, ['--serve']]
-    this.child = spawn(cmd, argv, { stdio: ['pipe', 'pipe', 'pipe'] })
+    this.child = guardChild(spawn(cmd, argv, { stdio: ['pipe', 'pipe', 'pipe'] }), { pooled: true })
     let pending = ''
     this.child.stdout.setEncoding('utf8').on('data', (d: string) => {
       // A chunk can end mid-line: only whole lines are read.

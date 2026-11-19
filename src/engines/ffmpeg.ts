@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import { access, constants } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
+import { guardChild } from '../core/children.js'
 import type { MediaFacts } from '../core/types.js'
 import { readProbe } from './media-probe.js'
 
@@ -210,13 +211,15 @@ export async function soundLevels(
   let n = 0
   let carry: Buffer = Buffer.alloc(0)
   const ok = await new Promise<boolean>((resolve, reject) => {
-    const child = spawn(
-      t.ffmpeg,
-      [
-        ...['-hide_banner', '-nostdin', '-loglevel', 'error', '-i', path],
-        ...['-map', '0:a:0', '-ac', '1', '-ar', String(LEVEL_RATE), '-f', 's16le', '-'],
-      ],
-      { stdio: ['ignore', 'pipe', 'pipe'] },
+    const child = guardChild(
+      spawn(
+        t.ffmpeg,
+        [
+          ...['-hide_banner', '-nostdin', '-loglevel', 'error', '-i', path],
+          ...['-map', '0:a:0', '-ac', '1', '-ar', String(LEVEL_RATE), '-f', 's16le', '-'],
+        ],
+        { stdio: ['ignore', 'pipe', 'pipe'] },
+      ),
     )
     const onAbort = () => child.kill('SIGKILL')
     opts.signal?.addEventListener('abort', onAbort, { once: true })
@@ -300,7 +303,7 @@ export async function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<
     ...args,
   ]
   return new Promise<string>((resolve, reject) => {
-    const child = spawn(t.ffmpeg, full, { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = guardChild(spawn(t.ffmpeg, full, { stdio: ['ignore', 'pipe', 'pipe'] }))
     let stderr = ''
     const onAbort = () => child.kill('SIGKILL')
     signal?.addEventListener('abort', onAbort, { once: true })

@@ -9,6 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { guardChild } from '../core/children.js'
 import { extensionMissing, type ForgeError, linkUnavailable } from '../core/errors.js'
 import { assetFor, catalogEntry, osName } from '../extensions/catalog.js'
 import { resolveYtDlp } from '../extensions/own.js'
@@ -133,7 +134,7 @@ function once(
     url,
   ]
   return new Promise((resolve, reject) => {
-    const child = spawn(ytDlp, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = guardChild(spawn(ytDlp, args, { stdio: ['ignore', 'pipe', 'pipe'] }))
     let facts: VideoFacts | undefined
     let file: string | undefined
     let stderr = ''
@@ -188,7 +189,7 @@ function once(
 
 function update(ytDlp: string, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(ytDlp, ['--update'], { stdio: 'ignore' })
+    const child = guardChild(spawn(ytDlp, ['--update'], { stdio: 'ignore' }))
     const onAbort = () => child.kill('SIGKILL')
     signal?.addEventListener('abort', onAbort, { once: true })
     child.on('error', () => resolve())
