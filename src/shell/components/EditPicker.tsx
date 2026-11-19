@@ -4,6 +4,7 @@ import stringWidth from 'string-width'
 import type { Choice } from '../../core/actions/index.js'
 import { formatBytes } from '../../core/units.js'
 import type { ExtensionId } from '../../extensions/catalog.js'
+import { wrapWords } from '../done-art.js'
 import { detailAt, type EditRow, GAP_AFTER, pillOf, type ToolState } from '../edit.js'
 import { HOME_MARGIN, type Row } from '../home-art.js'
 import { titleRow } from '../quality-art.js'
@@ -36,6 +37,8 @@ const NEEDS: Partial<Record<ExtensionId, string>> = {
 
 /** The narrowest the pane gets before its words wrap a line each. */
 const PANE_MIN = 30
+/** Narrower than this the pane is a word a line, taller than the screen: it goes (QA 06 #2). */
+const PANE_SHOWN = 20
 
 /**
  * "6.2 of 14.9 MB": the bytes so far in the total's own unit, so the two
@@ -185,6 +188,7 @@ export function EditPicker({
   // said in full with its space before the line.
   const left = Math.max(least, Math.min(2 + labels + 2 + reasons + 1, width - 3 - PANE_MIN))
   const paneWidth = Math.max(1, width - left - 3 - 2 * HOME_MARGIN)
+  const paneShown = paneWidth >= PANE_SHOWN
 
   const dim = colourProp(palette.dim)
   const fg = colourProp(palette.fg)
@@ -314,7 +318,7 @@ export function EditPicker({
             speak={pillFor}
           />
         </Box>
-        {here ? (
+        {here && paneShown ? (
           <Box
             flexDirection="column"
             width={paneWidth + 3}
@@ -325,10 +329,20 @@ export function EditPicker({
             borderBottom={false}
             borderLeftColor={colourProp(palette.border)}
           >
-            <Text bold color={fg}>
-              {here.pane.short}
-            </Text>
-            <Text color={dim}>{here.pane.long}</Text>
+            {/* Wrapped here, not by Ink: a line that ends on the edge left
+                the space after it at the start of the next. */}
+            {wrapWords(here.pane.short, paneWidth).map((line, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the lines are positional
+              <Text key={`s${i}`} bold color={fg}>
+                {line}
+              </Text>
+            ))}
+            {wrapWords(here.pane.long, paneWidth).map((line, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the lines are positional
+              <Text key={`l${i}`} color={dim}>
+                {line}
+              </Text>
+            ))}
             <Box marginTop={1}>{fact()}</Box>
           </Box>
         ) : null}

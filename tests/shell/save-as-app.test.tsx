@@ -119,6 +119,32 @@ describe('Save as, in the flow', () => {
     }
   }, 20_000)
 
+  it('does not remember a folder nothing was written to (QA 06 #6)', async () => {
+    const saved = process.env.XDG_CONFIG_HOME
+    process.env.XDG_CONFIG_HOME = await makeTempDir()
+    try {
+      const { app, dir } = await atSaveAs()
+      await makeJpeg(dir, 'test.jpg')
+      app.stdin.write(ENTER)
+      await waitFor(() => plain(app.lastFrame()).includes('test.jpg already exists'))
+      await settle(300)
+      app.stdin.write(DOWN)
+      await settle()
+      app.stdin.write(DOWN)
+      await settle()
+      app.stdin.write(ENTER) // Cancel: nothing written
+      await waitFor(() => lines(app.lastFrame()).includes('  Save as'))
+      await settle(300)
+      const path = join(process.env.XDG_CONFIG_HOME ?? '', 'forge', 'config.json')
+      const config = existsSync(path) ? JSON.parse(await readFile(path, 'utf8')) : {}
+      expect(await readdir(dir)).not.toContain('test (1).jpg')
+      expect(config.lastOutput).toBeUndefined()
+    } finally {
+      if (saved === undefined) delete process.env.XDG_CONFIG_HOME
+      else process.env.XDG_CONFIG_HOME = saved
+    }
+  }, 20_000)
+
   it('tags the folder the last file went to, when it is not the default', async () => {
     const dir = await makeTempDir()
     const elsewhere = join(dir, 'projects')
@@ -178,11 +204,9 @@ describe('Save as, in the flow', () => {
     expect(plain(app.lastFrame())).not.toMatch(/▌ Same location/)
   }, 20_000)
 
-  it('goes back to Quality on esc once the name is empty', async () => {
+  it('goes back to Quality on the first esc while the name is the proposed one', async () => {
     const { app } = await atSaveAs()
-    app.stdin.write(ESC) // clears the name
-    await settle()
-    expect(plain(app.lastFrame())).toContain('  Save as')
+    // The proposed name is no edit to clear: one esc goes back (QA 06 #5).
     app.stdin.write(ESC)
     await settle()
     expect(plain(app.lastFrame())).toMatch(/^ {2}Quality +JPEG$/m)
@@ -247,7 +271,7 @@ describe('Save as, with names that are easy to break', () => {
 
   it('does not add the extension twice when it is typed', async () => {
     const { app, dir } = await atSaveAs()
-    app.stdin.write(ESC) // clears the name
+    app.stdin.write('\x15') // ctrl-u clears the name
     await settle()
     app.stdin.write('holiday.jpg')
     await settle()
@@ -258,7 +282,7 @@ describe('Save as, with names that are easy to break', () => {
 
   it('cuts a name too long for the folder, keeping the extension', async () => {
     const { app, dir } = await atSaveAs()
-    app.stdin.write(ESC)
+    app.stdin.write('\x15') // ctrl-u clears the name
     await settle()
     app.stdin.write('x'.repeat(300))
     await settle()

@@ -4,6 +4,7 @@ import { FORMATS } from '../../core/formats.js'
 import { clockOf } from '../../core/timecode.js'
 import type { SourceInfo } from '../../core/types.js'
 import { lastSegment } from '../../utils/last-segment.js'
+import { printable } from '../../utils/printable.js'
 import type { Stage } from '../stage.js'
 import { batchTag, stageSummary } from '../stage.js'
 import { Text } from '../Text.js'
@@ -60,7 +61,7 @@ export function StagedFiles({
         </Text>
         {failures.map(({ path, error }) => (
           <Text key={path} color={colourProp(palette.dim)}>
-            {`  ${middleEllipsis(`${lastSegment(path) ?? path} — ${error.title}`, Math.max(8, width - 2))}`}
+            {`  ${middleEllipsis(`${printable(lastSegment(path) ?? path)} — ${error.title}`, Math.max(8, width - 2))}`}
           </Text>
         ))}
       </Box>
@@ -140,7 +141,7 @@ export function StagedFiles({
         <Text color={colourProp(palette.border)}>{` ${rule}╮`}</Text>
       </Text>
       {shown.map((source) => {
-        const name = lastSegment(source.path) ?? source.path
+        const name = printable(lastSegment(source.path) ?? source.path)
         const left = sameFormat ? name : `${FORMATS[source.format].label} ${name}`
         return (
           <Text key={source.path}>

@@ -411,11 +411,9 @@ describe('edit mode', () => {
         // The trail answers with the scale too, as the two rows used to.
         expect(frame()).toContain('Boost resolution 4×')
 
-        // Back from Save as (esc clears the name, esc again goes back): the
+        // Back from Save as (one esc, the name being the proposed one): the
         // picker is where it was, Boost at 4×.
         await settle(400)
-        app.stdin.write(ESC)
-        await settle()
         app.stdin.write(ESC)
         await until(() => frame().includes('Edit PNG'))
         await settle(200)

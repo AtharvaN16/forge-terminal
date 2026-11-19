@@ -1,6 +1,7 @@
 import { Box } from 'ink'
 import type { ReactNode } from 'react'
 import { useRef, useState } from 'react'
+import { HOME_MARGIN } from '../home-art.js'
 import { Text } from '../Text.js'
 import { useTheme } from '../ThemeContext.js'
 import { colourProp, SYMBOLS } from '../theme.js'
@@ -450,7 +451,8 @@ export function PageGrid({
     totalScreens > 1 ? `pages ${offset + 1}–${offset + visibleCount(screen)} of ${pageCount}` : null
 
   return (
-    <Box flexDirection="column" flexGrow={1}>
+    // On the app's margin, as home's band is (2026-10-20); `gridLayout` leaves both.
+    <Box flexDirection="column" flexGrow={1} marginLeft={HOME_MARGIN}>
       <Text color={colourProp(palette.dim)}>{header}</Text>
       <Box flexDirection="column" marginTop={1}>
         {rows}

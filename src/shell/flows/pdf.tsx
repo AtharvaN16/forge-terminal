@@ -504,9 +504,19 @@ export function PdfFlow({
   // in-progress range falls back to what was last committed rather than
   // blocking the toggle or losing it.
   useKeys(
-    (input) => {
-      if (input !== 'r' && input !== 'g') return
+    (input, key) => {
       if (!doc) return
+      // esc, once `Prompt` has nothing left to clear: back where the field
+      // came from — the grid, or the question before when the grid never fit.
+      if (key.escape) {
+        if (text !== '') return
+        if (pagesFit(doc.pages, width, height)) {
+          setPagesError(undefined)
+          setPagesView('grid')
+        } else backFromOptions()
+        return
+      }
+      if (input !== 'r' && input !== 'g') return
       let pages = numberArray(values.pages)
       try {
         pages = parseRanges(text, doc.pages)

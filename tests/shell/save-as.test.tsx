@@ -271,6 +271,14 @@ describe('Save as (V10c): the name', () => {
     await settle()
     expect(onBack).toHaveBeenCalledTimes(1)
   })
+
+  it('goes back on the first esc while the name is the proposed one (QA 06 #5)', async () => {
+    const onBack = vi.fn()
+    const { stdin } = render(<Harness onBack={onBack} initialName="test" />)
+    stdin.write(ESC)
+    await settle()
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('Save as (V10c): the folders', () => {

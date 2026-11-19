@@ -1,8 +1,10 @@
 /**
  * Margin audit (2026-10-20): the home screen's band and drop zone set the
- * app's margins. Every frame the full App renders at 80 columns must leave
- * the two columns outside each margin bare — no ink, no fill other than the
- * canvas. Not a test — findings go to OUT; see vitest.config.ts here.
+ * app's margins. Every frame the full App renders must leave the two columns
+ * outside each margin bare — no ink, no fill other than the canvas. A painted
+ * frame is read at any width (its rows are full width); an unpainted one only
+ * at 80, where its width is known. Not a test — findings go to OUT; see
+ * vitest.config.ts here.
  *
  *   npx vitest run -c scripts/margin-audit/vitest.config.ts tests/shell
  */
@@ -36,20 +38,28 @@ vi.mock('ink-testing-library', async (orig) => {
   }
 })
 
+/**
+ * Tests that draw past the margins on purpose: the followed canvas has no
+ * painted inset, so its full-width rows are not content (QA 06, a false positive).
+ */
+const EXEMPT = ['followed-canvas.test.tsx']
+
 afterEach(() => {
-  const test = `${expect.getState().testPath?.split('/tests/')[1]} > ${expect.getState().currentTestName}`
+  const path = expect.getState().testPath ?? ''
+  const test = `${path.split('/tests/')[1]} > ${expect.getState().currentTestName}`
   const seen = new Set<string>()
+  if (EXEMPT.some((name) => path.endsWith(name))) live.length = 0
   for (const r of live)
     for (const frame of r.frames) {
       const lines = frame.split('\n')
       const plain = lines.map((l) => l.replace(SGR, ''))
       const width = Math.max(...plain.map((l) => [...l].length))
-      if (width !== 80) continue
       // A painted frame fills its first column with the canvas; an unpainted
-      // one (the first-run theme picker) has no inset.
-      const INSET = lines.some((l) => PAINT.has(ansiRow(l, width)[0]?.bg ?? null))
-        ? PAINTED_INSET
-        : 0
+      // one (the first-run theme picker) has the inset only where a painted
+      // one would, and is read only at 80, the width its rows are known to fill.
+      const painted = lines.some((l) => PAINT.has(ansiRow(l, width)[0]?.bg ?? null))
+      if (width < 40 || (!painted && width !== 80)) continue
+      const INSET = painted ? PAINTED_INSET : 0
       const where = plain
         .slice(0, 4)
         .join(' ')

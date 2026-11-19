@@ -4,6 +4,7 @@ import { FORMATS } from '../../core/formats.js'
 import type { SourceInfo } from '../../core/types.js'
 import { formatBytes } from '../../core/units.js'
 import { lastSegment } from '../../utils/last-segment.js'
+import { printable } from '../../utils/printable.js'
 import { cardFacts } from '../stage.js'
 import { Text } from '../Text.js'
 import { useTheme } from '../ThemeContext.js'
@@ -30,7 +31,7 @@ export function FileCard({
 }) {
   const palette = useTheme()
   const band = bandFor(width)
-  const name = lastSegment(source.path) ?? source.path
+  const name = printable(lastSegment(source.path) ?? source.path)
   const label = FORMATS[source.format].label
 
   const facts = cardFacts(source)

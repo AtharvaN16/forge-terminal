@@ -7,7 +7,7 @@ import {
   type Size,
   sizeOverLimit,
 } from '../core/resize.js'
-import { blank, type Row, type Run, width as widthOf } from './home-art.js'
+import { blank, HOME_MARGIN, type Row, type Run, width as widthOf } from './home-art.js'
 import { keyIsDown } from './pressed-key.js'
 import { endsRow, SLIDER_WIDTH, sliderRow } from './quality-art.js'
 import { modeColours, type Palette, type ShellMode } from './theme.js'
@@ -101,7 +101,7 @@ export function resizeResultRows({
   const rows: Row[] = from
     ? [
         [
-          blank(1),
+          blank(HOME_MARGIN),
           run(percent === 100 ? 'same size · ' : 'becomes ', palette.dim),
           run(dims(resizedSize(from, { percent })), palette.fg, undefined, true),
         ],
@@ -109,7 +109,7 @@ export function resizeResultRows({
     : []
   if (percent > 100) {
     rows.push([
-      blank(1),
+      blank(HOME_MARGIN),
       run('stretched, so softer · Boost resolution adds detail', palette.border),
     ])
   }
@@ -158,18 +158,18 @@ export function exactPairRows({
   const w = box('W', width, focus === 'width')
   const h = box('H', height, focus === 'height')
   const rows: Row[] = [
-    [blank(1), ...w.pad, blank(3), ...h.pad],
+    [blank(HOME_MARGIN), ...w.pad, blank(3), ...h.pad],
     [
-      blank(1),
+      blank(HOME_MARGIN),
       ...w.mid,
       run(' × ', palette.border),
       ...h.mid,
       blank(3),
       run('keeps its shape', palette.border),
     ],
-    [blank(1), ...w.pad, blank(3), ...h.pad],
+    [blank(HOME_MARGIN), ...w.pad, blank(3), ...h.pad],
   ]
-  if (refusal) rows.push([blank(1)], [blank(1), run(refusal, palette.warn)])
+  if (refusal) rows.push([blank(HOME_MARGIN)], [blank(HOME_MARGIN), run(refusal, palette.warn)])
   return rows
 }
 

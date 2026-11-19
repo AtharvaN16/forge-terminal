@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { Box, type DOMElement, type Key, Static, useApp, useStdout } from 'ink'
 import {
   type ReactNode,
@@ -115,12 +115,19 @@ import { ExactSizeStep } from './components/ExactSizeStep.js'
 import { FfmpegStep } from './components/FfmpegStep.js'
 import { HeaderBar, isWorking } from './components/HeaderBar.js'
 import { HintBar } from './components/HintBar.js'
-import { Home, homeKeys, Runs } from './components/Home.js'
+import { Home, homeKeys, homeNoteRoom, Runs } from './components/Home.js'
 import { type Cut, LengthStep } from './components/LengthStep.js'
 import { MediaFormatPicker } from './components/MediaFormatPicker.js'
 import { MenuPopup, menuBodyRows } from './components/MenuPopup.js'
 import { NameTaken } from './components/NameTaken.js'
-import { isNotice, type Notice, Notices, NoticesContext, noticeRows } from './components/Notices.js'
+import {
+  fittingNotices,
+  isNotice,
+  type Notice,
+  Notices,
+  NoticesContext,
+  noticeRows,
+} from './components/Notices.js'
 import { PageGrid } from './components/PageGrid.js'
 import { PresetRunScreen } from './components/PresetRun.js'
 import { Prompt } from './components/Prompt.js'
@@ -189,6 +196,7 @@ import {
 } from './stage.js'
 import { Text } from './Text.js'
 import { ThemeProvider } from './ThemeContext.js'
+import { backgroundSequence } from './terminal-background.js'
 import { writeToTerminal } from './terminal-write.js'
 import {
   colourProp,
@@ -754,12 +762,13 @@ type ClipDone =
  * it — the folder Forge was started in where the path had none.
  */
 function suggestionItem(c: Completion): { name: string; where: string } {
-  if (c.where !== undefined) return { name: c.label, where: c.where }
+  // Shown, never typed back: a name with a line break in it stays one row.
+  if (c.where !== undefined) return { name: printable(c.label), where: printable(c.where) }
   const bare = c.label.replace(/[\\/]$/, '')
   const cut = Math.max(bare.lastIndexOf('/'), bare.lastIndexOf('\\'))
   return {
-    name: c.label.slice(cut + 1),
-    where: cut < 0 ? tilde(process.cwd(), homedir()) : bare.slice(0, cut) || '/',
+    name: printable(c.label.slice(cut + 1)),
+    where: printable(cut < 0 ? tilde(process.cwd(), homedir()) : bare.slice(0, cut) || '/'),
   }
 }
 
@@ -947,9 +956,16 @@ export function App({
    */
   const paint = paintsCanvas(basePalette)
   const followed = useTerminalBackground(basePalette)
-  const inset = paint && !followed ? PAINT_INSET : 0
+  // The first run paints nothing, the theme not yet known, but sits where
+  // the screens after it will: in from the edge wherever the terminal's own
+  // background could not follow a theme.
+  const firstRun = basePalette.name === 'neutral'
+  const couldFollow =
+    backgroundSequence(paletteFor('dark'), process.env) !== null &&
+    (stdout as NodeJS.WriteStream | undefined)?.isTTY === true
+  const inset = paint ? (followed ? 0 : PAINT_INSET) : firstRun && !couldFollow ? PAINT_INSET : 0
   const top = inset > 0 ? 1 : 0
-  const width = paint ? Math.max(20, measured - 2 * inset) : measured
+  const width = inset > 0 || paint ? Math.max(20, measured - 2 * inset) : measured
   // The blank row on top, if any, comes out of the layout's rows: a frame
   // taller than the window makes Ink clear and redraw every frame.
   const height = measuredHeight - top
@@ -1867,7 +1883,15 @@ export function App({
       return true
     }
     if (key.return) {
-      const command = commands.items[commands.selected]
+      // `/help`, or the start of it, names no row: the whole list stands in
+      // for it, and ↵ before a row is chosen says the help, not the first row.
+      const help = COMMANDS.find((c) => c.name === 'help')
+      const asksHelp =
+        commands.typed !== '' &&
+        commands.query === '' &&
+        commandChoice.text !== textRef.current &&
+        'help'.startsWith(commands.typed.toLowerCase())
+      const command = asksHelp ? help : commands.items[commands.selected]
       if (!command) return false
       runCommand(command)
       return true
@@ -2406,7 +2430,11 @@ export function App({
         letGoTranscribing()
         return
       }
-      if (stage.sources.length === 0 && stage.failures.length === 0) return
+      // Nothing staged: esc lets what home is saying go to the scrollback.
+      if (stage.sources.length === 0 && stage.failures.length === 0) {
+        commitNotices()
+        return
+      }
       ++requestId.current
       setStage(clearStage())
       setFresh({ count: 0, at: 0 })
@@ -2425,6 +2453,7 @@ export function App({
    * closed over has been reset out from under it.
    */
   const startNewSession = () => {
+    presets.reset()
     installAbort.current?.abort()
     installAbort.current = undefined
     setStage(clearStage())
@@ -2648,6 +2677,7 @@ export function App({
       // the file now (video spec §2 — two jobs are two runs).
       if (input === 'c' && !suggestion && compressNext && lastResult?.job.outputs[0]) {
         pressDone('c')
+        presets.reset()
         recordDone()
         probe(lastResult.job.outputs[0]).then((info) => {
           setMode('compress')
@@ -2661,10 +2691,12 @@ export function App({
       // Acts on the measured suggestion: re-enters convert with that target
       // already chosen, so the offer is one keystroke from being taken.
       if (input === 'c' && suggestion && lastResult) {
+        presets.reset()
         recordDone()
         setSuggestion(undefined)
         setMode('convert')
-        const next = { target: suggestion.target }
+        // At the quality the offer's size was measured at, or it says one size and makes another.
+        const next = { target: suggestion.target, quality: suggestion.quality }
         setValues(next)
         setStage(addToStage(emptyStage(), [lastResult.job.sources[0]], []))
         openSaveAs({ values: next, source: lastResult.job.sources[0], action: convertAction })
@@ -3546,6 +3578,23 @@ export function App({
     setLivePrefs((p) => ({ ...p, lastOutput: folder }))
     savePreferences({ lastOutput: folder }).catch(() => {})
   }
+  /**
+   * The folder Save as was answered with, remembered once a file is written
+   * there: a run stopped, refused or failed wrote nothing, so is not "last saved".
+   */
+  const savingTo = useRef<string | undefined>(undefined)
+  const rememberOnceWritten = (folder: string) => {
+    savingTo.current = folder
+  }
+  useEffect(() => {
+    const folder = savingTo.current
+    if (!lastResult || folder === undefined) return
+    savingTo.current = undefined
+    const inside = (p: string) => p === folder || p.startsWith(`${folder}${sep}`)
+    if (!lastResult.job.outputs.some((o) => inside(dirname(o)))) return
+    setLivePrefs((p) => ({ ...p, lastOutput: folder }))
+    savePreferences({ lastOutput: folder }).catch(() => {})
+  }, [lastResult])
 
   /** tab on transcribe's Format: the format it opens on from now on. The tag moving says so. */
   const makeFormatDefault = (format: Output) => {
@@ -3727,7 +3776,7 @@ export function App({
     // Not read by the action, which is always handed the destination
     // directly; kept for the header bar's trail.
     setValues((v) => ({ ...v, destination }))
-    rememberSaved(destination)
+    rememberOnceWritten(destination)
 
     const proposal = proposalFor(source, values, destination)
     if (proposal.fixedName) {
@@ -5058,11 +5107,18 @@ export function App({
    * margin (`inset`), if any, is painted with it, and the blank row (`top`)
    * the live frame keeps above it.
    */
-  const canvas = paint ? { backgroundColor: palette.canvas, width: measured, paddingX: inset } : {}
+  const canvas = paint
+    ? { backgroundColor: palette.canvas, width: measured, paddingX: inset }
+    : inset > 0
+      ? { width: measured, paddingX: inset }
+      : {}
   // Home draws the notices under its field, and makes room for them (a
   // refusal of what was typed takes the slot first); every other screen
   // above its keys.
-  const homeNotices = onHome && !homeError ? liveNotices : NO_NOTICES
+  const homeNotices =
+    onHome && !homeError
+      ? fittingNotices(liveNotices, width, palette, homeNoteRoom(height))
+      : NO_NOTICES
   const keyNotices = onHome ? NO_NOTICES : liveNotices
 
   /**
@@ -6249,7 +6305,7 @@ export function App({
                 onHandoff={handoffFromPdf}
                 onTrail={setPdfTrailNow}
                 onMakeDefault={makeDefault}
-                onSaved={rememberSaved}
+                onSaved={rememberOnceWritten}
               />
             ) : null}
 

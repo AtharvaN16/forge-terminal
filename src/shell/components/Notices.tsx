@@ -53,6 +53,21 @@ export function noticeRows(notices: readonly Notice[], width: number, palette: P
   )
 }
 
+/**
+ * The newest notices that fit in `rows`, always the newest one: older ones
+ * wait their turn for the scrollback rather than push the screen off its rows.
+ */
+export function fittingNotices(
+  notices: readonly Notice[],
+  width: number,
+  palette: Palette,
+  rows: number,
+): readonly Notice[] {
+  let from = notices.length - 1
+  while (from > 0 && noticeRows(notices.slice(from - 1), width, palette) <= rows) from--
+  return from <= 0 ? notices : notices.slice(from)
+}
+
 /** The notices, one under another with a blank row between, at home's margin. */
 export function Notices({ notices, width }: { notices: readonly Notice[]; width: number }) {
   const palette = useTheme()

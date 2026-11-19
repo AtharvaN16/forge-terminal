@@ -150,9 +150,7 @@ describe('merge — the reorder screen comes before confirm', () => {
     await settle()
     stdin.write(ENTER) // submit — reaches Save as, on the name
     await settle()
-    stdin.write(ESCAPE) // clears the name
-    await settle()
-    stdin.write(ESCAPE) // back to the reorder screen
+    stdin.write(ESCAPE) // the proposed name: back to the reorder screen
     await settle()
     // MergeList re-mounted: it must show the edit that was already made,
     // not the original staged order it started from.
@@ -543,9 +541,7 @@ describe('/pdf ends on Save as', () => {
     stdin.write(ENTER) // the order as it is
     await settle()
     expect(plain(lastFrame())).toMatch(/name +docs-merged +\.pdf/)
-    stdin.write(ESCAPE) // clears the name
-    await settle()
-    stdin.write(ESCAPE) // back to the order
+    stdin.write(ESCAPE) // the proposed name: back to the order
     await settle()
     expect(plain(lastFrame())).toMatch(/order the files/i)
   })
@@ -660,5 +656,44 @@ describe('merge’s title counts what is in the list', () => {
     stdin.write('x') // remove a.pdf
     await settle()
     expect(plain(lastFrame())).toMatch(/^ {2}Order the files +2 files · 7 pages$/m)
+  })
+})
+
+describe('typed ranges (QA 06 #4)', () => {
+  it('esc on the empty field goes back to the grid', async () => {
+    const { stdin, lastFrame } = mount([doc('/docs/e.pdf', 5)])
+    stdin.write(DOWN + ENTER) // Extract, grid leads (fits)
+    await settle()
+    stdin.write('r')
+    await settle()
+    expect(lastFrame() ?? '').toContain('› ')
+    stdin.write(ESCAPE)
+    await settle()
+    expect(lastFrame() ?? '').not.toContain('› ')
+    expect(plain(lastFrame())).toMatch(/r type ranges · esc back$/m)
+  })
+
+  it('esc on the empty field goes back a question when the grid never fit', async () => {
+    const { stdin, lastFrame } = mount([doc('/docs/r.pdf', 300)])
+    stdin.write(DOWN + ENTER) // Extract: the field
+    await settle()
+    stdin.write(ESCAPE)
+    await settle()
+    expect(plain(lastFrame())).toContain('Split')
+  })
+
+  it('keeps a range it cannot use, to be fixed', async () => {
+    const { stdin, lastFrame } = mount([doc('/docs/e.pdf', 5)])
+    stdin.write(DOWN + ENTER)
+    await settle()
+    stdin.write('r')
+    await settle()
+    stdin.write('1,9-12')
+    await settle()
+    stdin.write(ENTER)
+    await settle()
+    const out = plain(lastFrame())
+    expect(out).toMatch(/is outside 1 and 5/)
+    expect(out).toContain('1,9-12')
   })
 })

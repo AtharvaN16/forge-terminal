@@ -283,6 +283,31 @@ describe('the format suggestion', () => {
     )
   }, 30_000)
 
+  it('c makes the file the offer measured, and Done says the conversion (QA 03 #3)', async () => {
+    const { stdin, lastFrame, dir } = await toCompress()
+    stdin.write(ENTER) // By quality
+    await settle()
+    stdin.write(`${String.fromCharCode(27)}[D`.repeat(10)) // well below the default
+    await settle()
+    stdin.write(ENTER)
+    await settle()
+    await finish(stdin)
+    await settle(600)
+    const offer = unpaint(lastFrame() ?? '').match(/WebP would be ([\d.]+) (B|KB)/)
+    expect(offer).not.toBeNull()
+    stdin.write('c')
+    await settle(400)
+    await finish(stdin)
+    await settle(600)
+    const bytes = (await stat(join(dir, 'photo.webp'))).size
+    const [, n, unit] = offer as RegExpMatchArray
+    const promised = Number(n) * (unit === 'KB' ? 1000 : 1)
+    expect(Math.abs(bytes - promised)).toBeLessThan(Math.max(100, promised * 0.05))
+    const frame = unpaint(lastFrame() ?? '')
+    expect(frame).toMatch(/JPEG ─▸ WebP/)
+    expect(frame).not.toMatch(/─▸ quality/)
+  }, 30_000)
+
   it('says nothing after an ordinary conversion', async () => {
     // The suggestion belongs to compression: after /convert the user has
     // already chosen a format, and second-guessing it is noise.

@@ -51,6 +51,8 @@ export function FilledField({
           onSubmit={onSubmit}
           placeholder={placeholder}
           isActive={isActive}
+          // A refused answer stays to be fixed; an accepted one moves on.
+          keepOnSubmit
           variant="inline"
           after={after}
           width={fieldWidth - 2}
