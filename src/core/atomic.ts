@@ -1,9 +1,15 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { constants } from 'node:fs'
-import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { constants, existsSync } from 'node:fs'
+import { access, link, mkdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
-import { classifyWriteError, outputInvalid, outputPermissionDenied } from './errors.js'
+import {
+  classifyWriteError,
+  outputExists,
+  outputInvalid,
+  outputPermissionDenied,
+} from './errors.js'
 import { fitName } from './output-path.js'
 
 /**
@@ -70,6 +76,16 @@ export async function renameAtomic(
   wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   attempts: number = WINDOWS_RENAME_ATTEMPTS,
 ): Promise<void> {
+  if (keeping.getStore() === true) {
+    const linked = await placeExclusive(from, to)
+    if (!linked) {
+      // No hard links here: the plain rename below, right after a last check.
+      if (existsSync(to)) throw outputExists(to)
+      return keeping.exit(() => renameAtomic(from, to, platform, wait, attempts))
+    }
+    if (platform === 'darwin') await unhide(from, to)
+    return
+  }
   if (platform !== 'win32') {
     await rename(from, to)
     if (platform === 'darwin') await unhide(from, to)
@@ -86,6 +102,41 @@ export async function renameAtomic(
     }
   }
 }
+
+/**
+ * Set while a run without `--force` writes (`runPlan`). Write-safety looked
+ * for an existing output before the run began, but a second forge aimed at the
+ * same name can finish in between, and a plain rename would replace its file
+ * without a word (08-breaker #2). Inside this, the last step refuses instead.
+ */
+const keeping = new AsyncLocalStorage<boolean>()
+
+/** Runs `fn` with every `renameAtomic` inside it refusing to replace a file. */
+export function withoutReplacing<T>(fn: () => Promise<T>): Promise<T> {
+  return keeping.run(true, fn)
+}
+
+/**
+ * `from` onto `to` only if `to` is not there. A hard link fails with EEXIST
+ * when the name is taken and is still all-or-nothing, so there is never a
+ * partial file at `to` (invariant 6). A volume that has no hard links
+ * (FAT, exFAT, some network shares) gets a check right before a rename: a
+ * window of a moment rather than the whole encode.
+ */
+async function placeExclusive(from: string, to: string): Promise<boolean> {
+  try {
+    await link(from, to)
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code
+    if (code === 'EEXIST') throw outputExists(to)
+    if (code !== undefined && NO_LINKS.has(code)) return false
+    throw e
+  }
+  await unlink(from).catch(() => {})
+  return true
+}
+
+const NO_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EMLINK'])
 
 /**
  * iCloud Drive (Desktop & Documents) marks a file whose name starts with a dot

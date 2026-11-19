@@ -1,5 +1,6 @@
 import { engineForJob } from '../engines/registry.js'
 import type { Engine, Measurer } from '../engines/types.js'
+import { withoutReplacing } from './atomic.js'
 import { findQuality } from './compress.js'
 import {
   alreadySmallEnough,
@@ -363,16 +364,20 @@ export async function runPlan(jobs: Job[], policy: RunPolicy): Promise<RunOutcom
   // Failures that happened before any cancel are real answers, kept even if
   // the batch is cancelled later.
   const failedBeforeCancel = new Set<InputFailure>()
-  const done = await runJobs(ready, {
-    ...(policy.concurrency === undefined ? {} : { concurrency: policy.concurrency }),
-    ...(policy.engineFor === undefined ? {} : { engineFor: policy.engineFor }),
-    ...(policy.signal === undefined ? {} : { signal: policy.signal }),
-    onEvent: (event) => {
-      if (event.type === 'job:error' && !policy.signal?.aborted)
-        failedBeforeCancel.add(event.failure)
-      emit(event)
-    },
-  })
+  const running = () =>
+    runJobs(ready, {
+      ...(policy.concurrency === undefined ? {} : { concurrency: policy.concurrency }),
+      ...(policy.engineFor === undefined ? {} : { engineFor: policy.engineFor }),
+      ...(policy.signal === undefined ? {} : { signal: policy.signal }),
+      onEvent: (event) => {
+        if (event.type === 'job:error' && !policy.signal?.aborted)
+          failedBeforeCancel.add(event.failure)
+        emit(event)
+      },
+    })
+  // Without force, a file another run wrote meanwhile is refused at the
+  // rename, not replaced (core/atomic.ts).
+  const done = policy.force ? await running() : await withoutReplacing(running)
 
   // Aborted mid-run: the killed jobs wrote nothing, and their "failure" is the
   // user's own cancel, not an answer to report. Jobs not yet started when it
