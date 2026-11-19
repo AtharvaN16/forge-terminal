@@ -29,7 +29,15 @@ export function parseMenuArgs(argv: string[]): MenuCommand {
   const [sub, rawAction, ...paths] = argv
   // Open in Forge was Open-PDF-only before video and sound; a menu written by that Forge still says so.
   const action = rawAction === 'open-pdf' ? 'open-file' : rawAction
-  if (sub === 'install' || sub === 'remove') return { kind: sub }
+  if (sub === 'install' || sub === 'remove') {
+    if (rawAction !== undefined) {
+      throw invalidArguments(
+        `forge menu ${sub} takes nothing else, got: ${argv.slice(1).join(' ')}.`,
+        `Try: forge menu ${sub}`,
+      )
+    }
+    return { kind: sub }
+  }
   if (sub === 'run' || sub === 'open') {
     if (!ACTIONS.includes(action as MenuAction))
       throw invalidArguments(`No menu action called "${action ?? ''}".`)

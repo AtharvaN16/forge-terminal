@@ -453,10 +453,13 @@ Other commands:
                            convert the folder, then every file added to it, until ctrl-c
                            (--quality, --dpi, -o <folder>, --new-only, --json)
   forge config [list | path | set <setting> <value>]
-  forge extensions [add | remove <id>]   optional extras, such as boost and remove-background
+  forge extensions [list | add <id> | remove <id>]
+                           optional extras, such as boost and remove-background
+  forge menu [install | remove]
+                           the right-click menu, by hand
   forge update             install a newer Forge, if there is one
   forge uninstall          take Forge out of the right-click menu, then remove it
-  forge mcp               run as a local MCP server over stdio, for AI agents`
+  forge mcp                run as a local MCP server over stdio, for AI agents`
 
 /**
  * COMMANDS_HELP in this OS's words: the Mac's as written; elsewhere transcribe
@@ -697,7 +700,9 @@ function parseExtensionsArgs(argv: string[]): ExtensionsIntent {
     )
   }
   const [action, id, ...extra] = rest
-  if (action === undefined) return { kind: 'extensions', action: 'list' }
+  if (action === undefined || (action === 'list' && id === undefined)) {
+    return { kind: 'extensions', action: 'list' }
+  }
   if (action !== 'add' && action !== 'remove') {
     throw invalidArguments(
       `Unknown extensions action ${action}.`,
@@ -775,15 +780,51 @@ ${svg}
 `
 }
 
+/** The words before Commander: each is its own command, with its own usage. */
+const SUBCOMMANDS = [
+  'clip',
+  'watch',
+  'transcribe',
+  'config',
+  'probe',
+  'extensions',
+  'palette',
+  'scale',
+  'card',
+  'update',
+  'uninstall',
+  'menu',
+  'mcp',
+] as const
+
+/**
+ * `forge <subcommand> … --help` (or -h): its usage, which is its entry in the
+ * `--help` list, or undefined when it was not asked for. Read up to `--`, so a
+ * file named `--help` stays a file. Answering here, before any subcommand is
+ * parsed, is what keeps `forge menu install --help` from installing.
+ */
+export function subcommandHelp(
+  argv: string[],
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  const [cmd, ...rest] = argv
+  if (!(SUBCOMMANDS as readonly string[]).includes(cmd ?? '')) return undefined
+  const end = rest.indexOf('--')
+  const head = end === -1 ? rest : rest.slice(0, end)
+  if (!head.includes('--help') && !head.includes('-h')) return undefined
+  if (cmd === 'palette' || cmd === 'scale' || cmd === 'card') return colourUsage(cmd, platform)
+  const lines = commandsHelp(platform).split('\n')
+  const at = lines.findIndex((l) => l.startsWith(`  forge ${cmd} `) || l === `  forge ${cmd}`)
+  const entry = [lines[at] as string]
+  for (const line of lines.slice(at + 1)) {
+    if (!line.startsWith('   ')) break
+    entry.push(line)
+  }
+  return `Usage:\n${entry.join('\n')}\n`
+}
+
 function parseColourArgs(argv: string[]): PaletteIntent | ScaleIntent | CardIntent {
   const [cmd, ...rest] = argv
-  if (rest.includes('--help') || rest.includes('-h')) {
-    // As Commander does for `forge --help`: print, then end as help (exit 0).
-    process.stdout.write(
-      colourUsage(cmd === 'scale' ? 'scale' : cmd === 'card' ? 'card' : 'palette'),
-    )
-    throw new CommanderError(0, 'commander.helpDisplayed', '(outputHelp)')
-  }
   if (cmd === 'card') return parseCardArgs(rest)
   const args = rest.filter((a) => a !== '--json' && a !== '--svg')
   const svg = rest.includes('--svg')
@@ -891,19 +932,13 @@ function takeBoost(argv: string[]): { rest: string[]; scale?: BoostScale } {
 
 export function parseArgs(rawArgv: string[]): Intent {
   const argv = rawArgv
-  if (
-    argv[0] === 'clip' ||
-    argv[0] === 'watch' ||
-    argv[0] === 'transcribe' ||
-    argv[0] === 'config' ||
-    argv[0] === 'probe' ||
-    argv[0] === 'extensions' ||
-    argv[0] === 'palette' ||
-    argv[0] === 'scale' ||
-    argv[0] === 'card' ||
-    argv[0] === 'update' ||
-    argv[0] === 'uninstall'
-  ) {
+  if ((SUBCOMMANDS as readonly string[]).includes(argv[0] ?? '')) {
+    const help = subcommandHelp(argv)
+    if (help !== undefined) {
+      // As Commander does for `forge --help`: print, then end as help (exit 0).
+      process.stdout.write(help)
+      throw new CommanderError(0, 'commander.helpDisplayed', '(outputHelp)')
+    }
     return parseSubcommand(argv)
   }
   const boosted = takeBoost(splitShortEquals(argv))

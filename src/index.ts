@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import * as nodeModule from 'node:module'
-import { parseArgs, wantsJson } from './cli/args.js'
+import { parseArgs, subcommandHelp, wantsJson } from './cli/args.js'
 import type { BatchProgress } from './cli/execute.js'
 import { asForgeError, fatalLines, guardUnsettled } from './cli/fatal.js'
 import { type Spinner, startSpinner } from './cli/spinner.js'
@@ -70,6 +70,16 @@ async function main(): Promise<void> {
     // typed by anyone: the launcher calls `run` with a click's action and
     // files, and `run` opens a terminal on `open`, which is the shell with the
     // files staged.
+    // Their usage, before either is parsed: `forge menu install --help` must
+    // never install, and `forge mcp --help` must never start a server.
+    if (argv[0] === 'menu' || argv[0] === 'mcp') {
+      const help = subcommandHelp(argv)
+      if (help !== undefined) {
+        process.stdout.write(help)
+        return
+      }
+    }
+
     if (argv[0] === 'menu') {
       const { openedForClick, parseMenuArgs } = await import('./menu/command.js')
       const cmd = parseMenuArgs(argv.slice(1))
