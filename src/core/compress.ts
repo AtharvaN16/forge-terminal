@@ -38,15 +38,15 @@ const DEFAULT_MAX = 100
  * percentage invented to look like movement. Spec §12 forbids the latter, and
  * a made-up denominator is the same offence.
  *
- * The `+ 1` is the probe at `max` that always runs before the search proper.
- * The design doc put this bound at `ceil(log2(100))` = 7, which counted the
- * bisection steps and forgot the probe; the search really can take 8, and
- * reporting "attempt 8 of 7" would be exactly the dishonesty this number
- * exists to prevent.
+ * The `+ 2` is the probes at `max` and then `min` that run before the search
+ * proper. The design doc put this bound at `ceil(log2(100))` = 7, which
+ * counted the bisection steps and forgot the probes; reporting "attempt 9 of
+ * 7" would be exactly the dishonesty this number exists to prevent.
  */
 export function maxAttempts(min: number = DEFAULT_MIN, max: number = DEFAULT_MAX): number {
   const range = Math.max(1, max - min + 1)
-  return 1 + Math.max(0, Math.ceil(Math.log2(range)))
+  if (range <= 2) return range
+  return 2 + Math.ceil(Math.log2(range))
 }
 
 /**
@@ -63,10 +63,16 @@ export async function findQuality(req: SearchRequest): Promise<SearchResult> {
   const of = maxAttempts(min, max)
   let attempt = 0
 
+  // Encodes are the whole cost, so each quality is measured at most once.
+  const measured = new Map<number, number>()
   const measure = async (quality: number): Promise<number> => {
+    const known = measured.get(quality)
+    if (known !== undefined) return known
     attempt += 1
     req.onAttempt?.(attempt, of)
-    return req.encode(quality)
+    const bytes = await req.encode(quality)
+    measured.set(quality, bytes)
+    return bytes
   }
 
   /**
@@ -82,6 +88,14 @@ export async function findQuality(req: SearchRequest): Promise<SearchResult> {
   if (cancelled()) return { quality: max, bytes: atMax, missed: false, cancelled: true }
   if (atMax <= req.targetBytes) return { quality: max, bytes: atMax, missed: false }
 
+  // The worst case next: if even the smallest size is too big, no search can
+  // help, so say so after two encodes instead of bisecting all the way down.
+  const atMin = await measure(min)
+  if (cancelled()) return { quality: min, bytes: atMin, missed: false, cancelled: true }
+  if (atMin > req.targetBytes) return { quality: min, bytes: atMin, missed: true }
+
+  // Same bisection as ever over the whole range, so the answer is unchanged;
+  // the two probes are reused when it lands on them.
   let low = min
   let high = max
   let best: SearchResult | undefined
@@ -98,11 +112,6 @@ export async function findQuality(req: SearchRequest): Promise<SearchResult> {
     }
   }
 
-  if (best) return best
-
-  // Nothing fits. Report the smallest achievable rather than writing a file
-  // that quietly misses the number the user asked for — the caller shows this
-  // so they learn what is actually possible.
-  const floor = await req.encode(min)
-  return { quality: min, bytes: floor, missed: true }
+  // `min` fits, so the bisection always finds something.
+  return best ?? { quality: min, bytes: atMin, missed: false }
 }

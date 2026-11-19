@@ -39,11 +39,45 @@ describe('findQuality', () => {
     expect(calls.map(([a]) => a)).toEqual(calls.map((_, i) => i + 1))
   })
 
-  it('bounds attempts at the probe plus the bisection steps', () => {
-    // ceil(log2(100)) = 7 bisections, plus the one probe at max that always
-    // runs first. The design doc said 7 and had forgotten the probe.
-    expect(maxAttempts(1, 100)).toBe(8)
+  it('bounds attempts at the two probes plus the bisection steps', () => {
+    // ceil(log2(100)) = 7 bisections, plus the probes at max and at min that
+    // run first. The design doc said 7 and had forgotten the probes.
+    expect(maxAttempts(1, 100)).toBe(9)
     expect(maxAttempts(1, 2)).toBe(2)
+    expect(maxAttempts(50, 50)).toBe(1)
+  })
+
+  it('stops after two encodes when even the lowest quality is too big', async () => {
+    const encode = vi.fn(curve(900_000, 1_000_000))
+    const result = await findQuality({ encode, targetBytes: 100_000 })
+    expect(result).toEqual({ quality: 1, bytes: 900_000, missed: true })
+    expect(encode.mock.calls.map(([q]) => q)).toEqual([100, 1])
+  })
+
+  it('finds the same quality a scan of every quality would', async () => {
+    const encode = curve(100_000, 1_000_000)
+    for (const target of [100_000, 100_005, 109_100, 250_000, 500_000, 990_000, 999_999]) {
+      let expected = 0
+      for (let q = 1; q <= 100; q++) if ((await encode(q)) <= target) expected = q
+      const { quality, missed } = await findQuality({ encode, targetBytes: target })
+      expect(missed).toBe(false)
+      expect(quality).toBe(expected)
+    }
+  })
+
+  it('never encodes the same quality twice', async () => {
+    const encode = curve(100_000, 1_000_000)
+    for (const target of [100_000, 100_005, 990_000, 999_999]) {
+      const seen: number[] = []
+      await findQuality({
+        encode: (q) => {
+          seen.push(q)
+          return encode(q)
+        },
+        targetBytes: target,
+      })
+      expect(new Set(seen).size).toBe(seen.length)
+    }
   })
 
   it('never reports an attempt beyond the bound it promised', async () => {
