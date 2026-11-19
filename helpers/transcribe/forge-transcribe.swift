@@ -4,7 +4,7 @@
 // on-device model (FoundationModels) writes the notes. Every line on stdout
 // is one JSON object: progress events while it works, then one result.
 //
-//   forge-transcribe status [--locale <id>]
+//   forge-transcribe status [--locale <id>]   (its "locales": every language it hears)
 //   forge-transcribe probe <file>
 //   forge-transcribe run <file> [--locale <id>] [--notes [--detail brief|standard|detailed]]
 //   forge-transcribe render <html> <out> --as docx|pdf
@@ -620,10 +620,13 @@ struct Main {
         switch args.command {
         case "status":
             let locale = await resolveLocale(args.locale)
+            // Every language the recogniser hears (its model fetched on first use): the app's pill.
+            let locales = await SpeechTranscriber.supportedLocales.map(\.identifier).sorted()
             emit([
                 "ok": true,
                 "speech": SpeechTranscriber.isAvailable,
                 "locale": locale?.identifier ?? NSNull(),
+                "locales": locales,
                 "notes": notesState(),
                 // Vision's document reader is in every macOS this helper runs on (26+).
                 "read": true,

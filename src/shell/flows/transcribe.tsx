@@ -23,12 +23,14 @@ import { putBackText, undoClip } from '../../core/clip.js'
 import { type ForgeError, isForgeError, noText, unexpectedError } from '../../core/errors.js'
 import { uniqueOutputPath } from '../../core/output-path.js'
 import { DEFAULT_DETAIL, DETAILS, type Detail, detailLabel } from '../../core/transcribe/detail.js'
+import { type SpeechLanguage, speechLanguages } from '../../core/transcribe/languages.js'
 import {
   clock,
   fileStem,
   type NotesPart,
   transcriptMarkdown,
 } from '../../core/transcribe/markdown.js'
+import { notesSpeak } from '../../core/transcribe/notes-languages.js'
 import {
   DEFAULT_OUTPUT,
   markdownText,
@@ -210,6 +212,16 @@ export function TranscribeFlow({
   // Detail is the pill on All and Notes; the row under the cursor decides whether it shows.
   const [detail, setDetail] = useState<Detail>(DEFAULT_DETAIL)
   const [cursor, setCursor] = useState(0)
+  /**
+   * The spoken language: a pill on the highlighted Format row (QA 05 #4),
+   * Format being the one step every recording passes, Apple Intelligence on
+   * or off. It opens on the Mac's own language, as the CLI's default, and is
+   * not remembered, as Detail is not. `mac` is that language; at it, the
+   * helper is asked nothing new.
+   */
+  const [languages, setLanguages] = useState<SpeechLanguage[]>([])
+  const [mac, setMac] = useState<string | null>(null)
+  const [language, setLanguage] = useState<string | null>(null)
   // Format opens on the default; tab on a row makes that one the default.
   // Every machine writes all four: Apple's helper sets Word and PDF where it runs, Forge elsewhere.
   const outputs = OUTPUTS
@@ -297,6 +309,14 @@ export function TranscribeFlow({
       (status) => {
         if (!live) return
         const on = status?.notes === 'available'
+        const heard = speechLanguages(status?.locales ?? [])
+        const own = status?.locale ?? null
+        // A pill only with somewhere to step, and the Mac's own language on it to open at.
+        if (heard.length > 1 && heard.some((l) => l.id === own)) {
+          setLanguages(heard)
+          setMac(own)
+          setLanguage(own)
+        }
         setNotesOn(on)
         setWant(on ? 'all' : 'transcript')
         setStep(on ? 'choose' : 'format')
@@ -347,9 +367,12 @@ export function TranscribeFlow({
       const at = Date.now()
       setWork({ phase: 'heard', at, seconds: 0, of: seconds })
       onTrail({ answers: trail, current: 'Transcribing' })
+      // Notes only for speech in a language they were checked in; any other gets the transcript.
+      const spoken = language ?? mac
       const result = await runTranscribe(path, {
-        notes: want !== 'transcript',
+        notes: want !== 'transcript' && (spoken === null || notesSpeak(spoken)),
         detail,
+        ...(language !== null && language !== mac ? { locale: language } : {}),
         signal: ctrl.signal,
         onEvent: (e) => {
           if (e.kind === 'model') setWork({ phase: 'model', at, fraction: e.fraction })
@@ -371,6 +394,8 @@ export function TranscribeFlow({
           }
         },
       })
+      // The recogniser's own word for what it heard settles it.
+      if (result.notes && !notesSpeak(result.locale)) delete result.notes
       const md = transcriptMarkdown(result, origin, { transcript: want !== 'notes' })
       await writeAtomic(
         output,
@@ -499,10 +524,21 @@ export function TranscribeFlow({
   )
 
   // tab on Format: the highlighted format becomes the default, tagged at once.
+  // ←→: the spoken language, on whichever row is highlighted.
+  const spokenPill = !page && languages.length > 1
+  const spokenAt = languages.findIndex((l) => l.id === language)
   useKeys(
     (_input, key) => {
       const row = outputs[formatCursor]
       if (key.tab && row) onMakeFormatDefault?.(row.id)
+      if (spokenPill && (key.leftArrow || key.rightArrow)) {
+        const next = Math.max(
+          0,
+          Math.min(languages.length - 1, spokenAt + (key.rightArrow ? 1 : -1)),
+        )
+        const to = languages[next]
+        if (to) setLanguage(to.id)
+      }
     },
     { isActive: step === 'format' },
   )
@@ -639,6 +675,14 @@ export function TranscribeFlow({
             width={width - 2 * HOME_MARGIN}
             initialValue={format}
             onHighlight={setFormatCursor}
+            pill={() =>
+              spokenPill
+                ? {
+                    node: <StepPill labels={languages.map((l) => l.label)} at={spokenAt} />,
+                    width: pillWidth(languages[spokenAt]?.label ?? ''),
+                  }
+                : null
+            }
             onSubmit={(v) => {
               setFormat(v as Output)
               setStep('save')
@@ -650,6 +694,7 @@ export function TranscribeFlow({
           width={width}
           pairs={[
             ['↑↓', 'choose'],
+            ...(spokenPill ? ([['←→', 'language']] as Array<[string, string]>) : []),
             ['tab', 'make default'],
             ['↵', 'confirm'],
           ]}

@@ -68,6 +68,8 @@ export interface TranscribeStatus {
   hears?: 'apple' | 'whisper'
   /** The system's language as the recogniser names it, or null when it has none for it. */
   locale: string | null
+  /** Every language Apple's recogniser hears, as it names them; absent for whisper's. */
+  locales?: string[]
   notes: 'available' | 'off' | 'unsupported'
   /** Whether it reads the text of pictures and PDFs (spec 2026-10-23-extract-text-design §5.1). */
   read: boolean
@@ -388,6 +390,9 @@ export async function transcribeStatus(
       speech: true,
       hears: 'apple',
       locale: typeof apple.locale === 'string' ? apple.locale : null,
+      ...(Array.isArray(apple.locales)
+        ? { locales: apple.locales.filter((l): l is string => typeof l === 'string') }
+        : {}),
       notes: apple.notes === 'available' || apple.notes === 'off' ? apple.notes : 'unsupported',
       ...base,
     }

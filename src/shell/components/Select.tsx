@@ -204,6 +204,8 @@ export function Select({
   if (items.length === 0) return null
 
   const labelWidth = Math.max(0, ...items.map((i) => stringWidth(i.label)))
+  /** The widest tag in the list: a pill on a row without one keeps the column it has beside one. */
+  const badgeWidth = Math.max(0, ...items.map((i) => (i.badge ? stringWidth(` ${i.badge} `) : 0)))
 
   /**
    * The band behind the highlighted row, or nothing. Grey (`listBand`), with a
@@ -313,14 +315,18 @@ export function Select({
                 </Text>
               ) : null}
               {pilled ? (
+                // At the far end, just before the row's tag; where a list has
+                // tags, in the same column on a row without one.
                 <>
                   <Box flexGrow={1} />
-                  <Box paddingRight={2}>{pilled.node}</Box>
+                  <Box paddingRight={badge ? 2 : badgeWidth > 0 ? 2 + badgeWidth + 1 : 2}>
+                    {pilled.node}
+                  </Box>
                 </>
               ) : null}
               {badge ? (
                 <>
-                  <Box flexGrow={1} />
+                  {pilled ? null : <Box flexGrow={1} />}
                   <Box paddingRight={1}>
                     <Text
                       {...(tagged
