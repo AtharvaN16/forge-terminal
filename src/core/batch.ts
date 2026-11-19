@@ -349,6 +349,8 @@ export function batchRows(sources: SourceInfo[], run: BatchRun): BatchRow[] {
       by.set(f.path, { path: f.path, state: 'left', reason })
     } else if (f.error.code === 'nothing-to-trim') {
       by.set(f.path, { path: f.path, state: 'left', reason: 'no empty edges' })
+    } else if (f.error.code === 'no-sound') {
+      by.set(f.path, { path: f.path, state: 'left', reason: 'no sound' })
     } else {
       // A failure in the few words the home and watch rows use: "damaged file".
       by.set(f.path, { path: f.path, state: 'failed', reason: f.error.title.toLowerCase() })

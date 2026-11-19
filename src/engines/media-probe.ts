@@ -16,6 +16,8 @@ interface Stream {
   color_transfer?: string
   channels?: number
   sample_rate?: string
+  bits_per_sample?: number
+  bits_per_raw_sample?: string
   duration?: string
   tags?: { rotate?: string }
   side_data_list?: Array<{ rotation?: number }>
@@ -69,6 +71,8 @@ export function readProbe(json: unknown): MediaFacts {
       channels: a.channels ?? 0,
       sampleRate: Number(a.sample_rate) || 0,
     }
+    const bits = Number(a.bits_per_raw_sample) || a.bits_per_sample || 0
+    if (bits > 0) facts.audio.bits = bits
   }
   return facts
 }

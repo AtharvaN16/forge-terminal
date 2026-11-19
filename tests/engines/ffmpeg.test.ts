@@ -135,3 +135,12 @@ describe('readNames', () => {
     expect(names.has('=')).toBe(false)
   })
 })
+
+describe('readKeyframes (QA 04 #1)', () => {
+  it('reads the key-flagged packets only, pts first then dts', async () => {
+    const { readKeyframes } = await import('../../src/engines/ffmpeg.js')
+    const csv =
+      '0.000000,0.000000,K__\n0.033000,0.033000,___\n4.267000,4.267000,K__\nN/A,8.5,K_\n\n'
+    expect(readKeyframes(csv)).toEqual([0, 4.267, 8.5])
+  })
+})

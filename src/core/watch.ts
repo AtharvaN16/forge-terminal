@@ -15,6 +15,11 @@ export interface WatchFolderOptions {
 }
 
 export interface FolderWatch {
+  /**
+   * Watch a file handed over again: once it changes (a copy that paused,
+   * then went on), it settles and is handed over anew.
+   */
+  again(path: string): void
   close(): void
 }
 
@@ -42,6 +47,8 @@ export function watchFolder(
   // Files handed over (or there from the start), and files still settling.
   const done = new Set<string>([...known].map((p) => resolve(p)))
   const pending = new Map<string, { size: number; mtimeMs: number; since: number }>()
+  // Handed over, then given back (`again`): as it was then, until it changes.
+  const back = new Map<string, { size: number; mtimeMs: number }>()
   let closed = false
   let looking = false
   let again = false
@@ -64,6 +71,11 @@ export function watchFolder(
         const s = await stat(path).catch(() => undefined)
         if (!s || closed) continue
         const now = Date.now()
+        const left = back.get(path)
+        if (left) {
+          if (left.size === s.size && left.mtimeMs === s.mtimeMs) continue
+          back.delete(path)
+        }
         const was = pending.get(path)
         if (!was || was.size !== s.size || was.mtimeMs !== s.mtimeMs) {
           pending.set(path, { size: s.size, mtimeMs: s.mtimeMs, since: now })
@@ -75,10 +87,11 @@ export function watchFolder(
         opts.onFile(path)
       }
       // Gone: forget it, so the same name arriving later is new again.
-      for (const path of [...done, ...pending.keys()]) {
+      for (const path of [...done, ...pending.keys(), ...back.keys()]) {
         if (!present.has(path)) {
           done.delete(path)
           pending.delete(path)
+          back.delete(path)
         }
       }
     } finally {
@@ -101,6 +114,17 @@ export function watchFolder(
   void look()
 
   return {
+    again(path) {
+      const abs = resolve(path)
+      if (closed || !done.has(abs)) return
+      void stat(abs)
+        .then((s) => {
+          if (closed || !done.has(abs)) return
+          done.delete(abs)
+          back.set(abs, { size: s.size, mtimeMs: s.mtimeMs })
+        })
+        .catch(() => {})
+    },
     close() {
       closed = true
       clearInterval(timer)

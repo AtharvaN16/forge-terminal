@@ -60,6 +60,7 @@ export type ErrorCode =
   | 'ffmpeg-missing'
   | 'encoder-missing'
   | 'no-sound'
+  | 'source-changed'
   | 'language-unsupported'
   | 'transcribe-unavailable'
   | 'read-unavailable'
@@ -1226,6 +1227,26 @@ export function noSound(path: string): ForgeError {
     code: 'no-sound',
     title: 'Nothing to transcribe',
     detail: `${displayName(path)} has no sound.`,
+  })
+}
+
+/** Clean up audio or Even out loudness asked of a video with no sound (the app hides those rows). */
+export function noSoundToEdit(path: string): ForgeError {
+  return new ForgeError({
+    code: 'no-sound',
+    title: 'No sound',
+    detail: `${displayName(path)} has no sound.`,
+    short: 'no sound',
+  })
+}
+
+/** The source was overwritten or grew or shrank while it was read: what was made is not of it. */
+export function sourceChanged(path: string): ForgeError {
+  return new ForgeError({
+    code: 'source-changed',
+    title: 'File changed',
+    detail: `${displayName(path)} changed while it was being converted, so nothing was written.`,
+    short: 'changed while converting',
   })
 }
 

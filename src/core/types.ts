@@ -119,6 +119,8 @@ export interface AudioFacts {
   codec: string
   channels: number
   sampleRate: number
+  /** Bits a sample of a lossless sound (PCM, FLAC, ALAC); absent for a lossy one. */
+  bits?: number
 }
 
 export interface MediaFacts {

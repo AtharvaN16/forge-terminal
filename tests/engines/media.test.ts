@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { copyFileSync, existsSync } from 'node:fs'
 import { readdir, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -225,5 +225,71 @@ describe.skipIf(!ffmpegHere)('review fixes, for real', () => {
     const j = await job(source, 'mp4', { media: { cut: { start: 0, end: 2 }, speed: 0.5 } })
     await videoEngine.run(j, () => {})
     expect((await probeMedia(j.outputs[0])).duration).toBeGreaterThan(3.8)
+  }, 60_000)
+
+  it('writes 96 and 88.2 kHz sound as M4A, and video carrying it as MP4 (QA 03 #2)', async () => {
+    for (const rate of [96000, 88200]) {
+      const wav = await makeClip({ soundOnly: true, sampleRate: rate, audioCodec: 'pcm_s24le' })
+      const source = (await soundEngine.probe(wav)) as MediaInfo
+      const j = await job(source, 'm4a')
+      await soundEngine.run(j, () => {})
+      expect((await probeMedia(j.outputs[0])).audio?.sampleRate).toBe(48000)
+    }
+    const mkv = await makeClip({ ext: 'mkv', sampleRate: 96000, audioCodec: 'flac' })
+    const source = (await videoEngine.probe(mkv)) as MediaInfo
+    const j = await job(source, 'mp4')
+    await videoEngine.run(j, () => {})
+    expect((await probeMedia(j.outputs[0])).audio).toMatchObject({
+      codec: 'aac',
+      sampleRate: 48000,
+    })
+  }, 60_000)
+
+  it('keeps a 24-bit WAV 24-bit as WAV and AIFF (QA 03 #10)', async () => {
+    const wav = await makeClip({ soundOnly: true, sampleRate: 96000, audioCodec: 'pcm_s24le' })
+    const source = (await soundEngine.probe(wav)) as MediaInfo
+    for (const target of ['wav', 'aiff'] as const) {
+      const j = await job(source, target, { media: { cut: { start: 0.5, end: 1.5 } } })
+      await soundEngine.run(j, () => {})
+      expect((await probeMedia(j.outputs[0])).audio?.bits).toBe(24)
+    }
+  })
+
+  it('warns when a copied VP9 cut starts on an earlier keyframe (QA 04 #1)', async () => {
+    // libvpx's keyframes sit 128 frames apart: none at 2 s in this clip.
+    const webm = await makeClip({ ext: 'webm', seconds: 4 })
+    const source = (await videoEngine.probe(webm)) as MediaInfo
+    const j = await job(source, 'webm', { media: { cut: { start: 2, end: 3.5 } } })
+    const result = await videoEngine.run(j, () => {})
+    expect(result.warnings.map((w) => w.code)).toContain('media-cut-keyframe')
+    expect((await probeMedia(j.outputs[0])).duration).toBeGreaterThan(3)
+  }, 60_000)
+
+  it('refuses to clean up or even out the sound of a silent video, saying why (QA 04 #5)', async () => {
+    const clip = await makeClip({ seconds: 1, audio: false, ext: 'mp4' })
+    const source = (await videoEngine.probe(clip)) as MediaInfo
+    for (const media of [{ cleanup: true, loudness: -16 }, { loudness: -16 }]) {
+      const j = await job(source, 'mp4', { media })
+      const e = await videoEngine.run(j, () => {}).catch((x) => x)
+      expect(e).toMatchObject({ code: 'no-sound' })
+      expect(e.detail).toBe('clip.mp4 has no sound.')
+      expect(await readdir(dirname(j.outputs[0]))).toEqual([])
+    }
+  })
+
+  it('fails when the source changes while it is converted (QA 08 #7)', async () => {
+    const clip = await makeClip({ seconds: 4 })
+    const source = (await videoEngine.probe(clip)) as MediaInfo
+    const short = await makeClip({ seconds: 1 })
+    const j = await job(source, 'webm')
+    let swapped = false
+    const run = videoEngine.run(j, (p) => {
+      if (swapped || p.phase !== 'time') return
+      swapped = true
+      copyFileSync(short, clip)
+    })
+    const e = await run.catch((x) => x)
+    expect(e).toMatchObject({ code: 'source-changed' })
+    expect(await readdir(dirname(j.outputs[0]))).toEqual([])
   }, 60_000)
 })

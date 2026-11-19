@@ -163,7 +163,10 @@ export async function probeMedia(path: string, tools?: Ffmpeg): Promise<MediaFac
 
 /**
  * The time of the keyframe at or before `at`, where a copied cut can start.
- * Reads only the keyframes of the 15 s before it.
+ * Read from the packets' key flags, which every container keeps: decoders
+ * may ignore `-skip_frame nokey` (VP9's does, and every frame looks like a
+ * keyframe). Reads the 15 s before it, then from the start when none is
+ * there. Undefined when ffprobe cannot say.
  */
 export async function keyframeAtOrBefore(
   path: string,
@@ -172,21 +175,39 @@ export async function keyframeAtOrBefore(
 ): Promise<number | undefined> {
   const t = tools ?? (await findFfmpeg())
   if (!t) return undefined
-  const from = Math.max(0, at - 15)
-  const { stdout } = await execFileAsync(
-    t.ffprobe,
-    [
-      ...['-v', 'error', '-select_streams', 'v:0', '-skip_frame', 'nokey'],
-      ...['-show_entries', 'frame=pts_time', '-of', 'csv=p=0'],
-      ...['-read_intervals', `${from}%${at + 0.01}`, path],
-    ],
-    { timeout: 30_000, maxBuffer: 4 * 1024 * 1024 },
-  )
-  const times = stdout
-    .split('\n')
-    .map((l) => Number.parseFloat(l))
-    .filter((n) => Number.isFinite(n) && n <= at + 0.001)
-  return times.length ? Math.max(...times) : undefined
+  const keys = async (from: number) => {
+    const { stdout } = await execFileAsync(
+      t.ffprobe,
+      [
+        ...['-v', 'error', '-select_streams', 'v:0', '-show_packets'],
+        ...['-show_entries', 'packet=pts_time,dts_time,flags', '-of', 'csv=p=0'],
+        ...['-read_intervals', `${from}%${at + 0.01}`, path],
+      ],
+      { timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
+    )
+    return readKeyframes(stdout).filter((n) => n <= at + 0.001)
+  }
+  try {
+    const from = Math.max(0, at - 15)
+    let times = await keys(from)
+    if (!times.length && from > 0) times = await keys(0)
+    return times.length ? Math.max(...times) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The keyframes' times in `ffprobe -show_packets` csv rows of pts_time,dts_time,flags. */
+export function readKeyframes(csv: string): number[] {
+  const out: number[] = []
+  for (const line of csv.split('\n')) {
+    const [pts, dts, flags] = line.split(',')
+    if (!flags?.includes('K')) continue
+    const time = Number.parseFloat(pts ?? '')
+    const t = Number.isFinite(time) ? time : Number.parseFloat(dts ?? '')
+    if (Number.isFinite(t)) out.push(t)
+  }
+  return out
 }
 
 /** Samples a second the levels are read at: enough for a peak per column, little to decode. */

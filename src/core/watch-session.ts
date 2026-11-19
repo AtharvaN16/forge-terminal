@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import {
   type BatchRun,
   batchRows,
@@ -93,6 +94,12 @@ export function startWatch(opts: {
   onEvent: (event: WatchEvent) => void
   settleMs?: number
   pollMs?: number
+  /**
+   * How long a file that failed must stay unchanged, after it was handed
+   * over, before the failure is said: a copy that paused longer than the
+   * settle goes on in that time, and the file is tried again: 4 s.
+   */
+  holdMs?: number
   concurrency?: number
 }): WatchSession {
   const limit = resolveConcurrency(opts.concurrency)
@@ -100,13 +107,39 @@ export function startWatch(opts: {
   const queue: string[] = []
   const running = new Set<Promise<void>>()
   let stopped = false
+  const holdMs = opts.holdMs ?? 4000
+  /** When each file was last handed over. */
+  const handed = new Map<string, number>()
+  /** Failures not said yet: the file may still be arriving. */
+  const held = new Map<string, { error: ForgeError; timer: ReturnType<typeof setTimeout> }>()
+
+  const say = (path: string): void => {
+    const h = held.get(path)
+    if (!h) return
+    clearTimeout(h.timer)
+    held.delete(path)
+    opts.onEvent({ type: 'failed', path, error: h.error })
+  }
+
+  // A failed file is watched again: changed (a slow copy, a fix), it is tried
+  // again. Said once it has stayed unchanged for `holdMs`.
+  const fail = (path: string, error: ForgeError): void => {
+    watcher.again(path)
+    const wait = Math.max(0, (handed.get(path) ?? 0) + holdMs - Date.now())
+    held.set(path, { error, timer: setTimeout(() => say(path), wait) })
+  }
 
   const convert = async (path: string): Promise<void> => {
-    opts.onEvent({ type: 'arrived', path })
+    // Tried again while its failure was held: the same file, not a new one.
+    const retry = held.get(path)
+    if (retry) {
+      clearTimeout(retry.timer)
+      held.delete(path)
+    } else opts.onEvent({ type: 'arrived', path })
     opts.onEvent({ type: 'phase', path, phase: 'reading' })
     const read = await readFolderFile(path)
     if (read.kind === 'failed') {
-      opts.onEvent({ type: 'failed', path, error: read.failure.error })
+      fail(path, read.failure.error)
       return
     }
     if (read.kind !== 'source') {
@@ -143,7 +176,12 @@ export function startWatch(opts: {
     else if (row?.state === 'left') opts.onEvent({ type: 'left', path, reason: row.reason ?? '' })
     else {
       const failure = [...outcome.refusals, ...outcome.failures][0]
-      if (failure) opts.onEvent({ type: 'failed', path, error: failure.error })
+      if (failure) {
+        // Nothing was written: its names are free for the next try.
+        for (const out of jobs.flatMap((j) => j.outputs))
+          if (!existsSync(out)) opts.claimed.delete(out)
+        fail(path, failure.error)
+      }
     }
   }
 
@@ -165,6 +203,7 @@ export function startWatch(opts: {
     ...(opts.pollMs === undefined ? {} : { pollMs: opts.pollMs }),
     ignore: (path) => opts.claimed.has(path),
     onFile: (path) => {
+      handed.set(path, Date.now())
       queue.push(path)
       next()
     },
@@ -176,6 +215,8 @@ export function startWatch(opts: {
       watcher.close()
       queue.length = 0
       await Promise.all([...running])
+      // Nothing more will arrive: every failure held is said.
+      for (const path of [...held.keys()]) say(path)
     },
   }
 }

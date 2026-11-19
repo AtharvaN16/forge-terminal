@@ -569,6 +569,8 @@ export interface ImageMeasure {
 export async function measureImage(source: ImageInfo): Promise<ImageMeasure> {
   const upright = { width: source.width, height: source.height }
   if (source.frames > 1) return { upright, trimmed: 'animated' }
+  // Sharp trims nothing under 3×3 (it throws): nothing to trim there.
+  if (upright.width < 3 || upright.height < 3) return { upright, trimmed: 'nothing' }
 
   const opened = await decodedInput(source.path, source.format)
   try {
@@ -748,6 +750,9 @@ async function run(job: Job, onPhase: (progress: Progress) => void): Promise<Res
           code: 'nothing-trimmed',
           message: `${displayName(source.path)} has no empty edges; resized only.`,
         })
+        // Nothing to take off: not asked of Sharp, which refuses a tiny image.
+        const { trim: _, ...rest } = options
+        options = rest
       } else if (trimmed !== 'animated') {
         base = trimmed
       }

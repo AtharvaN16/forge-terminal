@@ -367,3 +367,63 @@ describe('where the noise floor is set', () => {
     expect(noiseFloorOf('nothing here')).toBe(-50)
   })
 })
+
+describe('sound above 48 kHz (QA 03 #2) and its bit depth (QA 03 #10)', () => {
+  const hires = (sampleRate: number, bits = 24): MediaFacts => ({
+    duration: 10,
+    audio: { codec: 'pcm_s24le', channels: 2, sampleRate, bits },
+  })
+  const video96: MediaFacts = {
+    ...screen,
+    audio: { codec: 'flac', channels: 2, sampleRate: 96000, bits: 24 },
+  }
+
+  it('resamples to 48 kHz for Apple’s AAC, which takes nothing higher', () => {
+    for (const rate of [96000, 88200, 64000]) {
+      const args = single(plan('m4a', {}, hires(rate)))
+      expect(flag(args, '-c:a')).toBe('aac_at')
+      expect(flag(args, '-ar')).toBe('48000')
+    }
+    const mp4 = single(plan('mp4', {}, video96))
+    expect(flag(mp4, '-c:a')).toBe('aac_at')
+    expect(flag(mp4, '-ar')).toBe('48000')
+  })
+
+  it('caps ffmpeg’s own AAC (Windows, Linux) at 48 kHz too', () => {
+    const args = single(plan('m4a', {}, hires(96000), 'linux'))
+    expect(flag(args, '-c:a')).toBe('aac')
+    expect(flag(args, '-ar')).toBe('48000')
+    const win = single(plan('mp4', {}, video96, 'win32'))
+    expect(flag(win, '-ar')).toBe('48000')
+  })
+
+  it('leaves a rate AAC takes as it is', () => {
+    const args = single(plan('m4a', {}, hires(44100)))
+    expect(args).not.toContain('-ar')
+  })
+
+  it('keeps 24 bits in a WAV or AIFF from a 24-bit source', () => {
+    const wav = plan('wav', { media: { loudness: -16 } }, hires(96000))
+    expect(flag(wav.steps[1]?.args ?? [], '-c:a')).toBe('pcm_s24le')
+    // Nothing to change: copied, all 24 bits.
+    expect(flag(single(plan('wav', {}, hires(96000))), '-c:a')).toBe('copy')
+    const aiff = single(plan('aiff', { media: { speed: 2 } }, hires(96000)))
+    expect(flag(aiff, '-c:a')).toBe('pcm_s24be')
+    const flacSrc: MediaFacts = {
+      duration: 3,
+      audio: { codec: 'flac', channels: 2, sampleRate: 96000, bits: 24 },
+    }
+    expect(flag(single(plan('wav', {}, flacSrc)), '-c:a')).toBe('pcm_s24le')
+  })
+
+  it('writes 16 bits from a 16-bit or lossy source', () => {
+    const even = plan('wav', { media: { loudness: -16 } }, podcast)
+    expect(flag(even.steps[1]?.args ?? [], '-c:a')).toBe('pcm_s16le')
+    const lossy: MediaFacts = {
+      duration: 3,
+      audio: { codec: 'mp3', channels: 2, sampleRate: 44100 },
+    }
+    expect(flag(single(plan('wav', {}, lossy)), '-c:a')).toBe('pcm_s16le')
+    expect(flag(single(plan('aiff', {}, lossy)), '-c:a')).toBe('pcm_s16be')
+  })
+})
