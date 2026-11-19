@@ -60,8 +60,7 @@ export function FilledField({
           variant="inline"
           after={after}
           width={fieldWidth - 2}
-          // A refused answer stays to be fixed; an accepted one moves on.
-          keepOnSubmit={keepOnSubmit ?? true}
+          keepOnSubmit={keepOnSubmit}
           mask={mask}
         />
         {right ? (
