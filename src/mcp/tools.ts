@@ -566,7 +566,7 @@ export async function transcribeTool(
   progress: Progress = {},
   deps: { folder?: string } = {},
 ): Promise<CallToolResult> {
-  const link = readLink(args.source) !== undefined
+  const link = readLink(args.source)?.kind === 'video'
   const folder = link && args.output === undefined ? await defaultFolder(deps) : undefined
   const intent: TranscribeIntent = {
     kind: 'transcribe',

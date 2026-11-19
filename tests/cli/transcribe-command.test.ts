@@ -306,6 +306,19 @@ describe.skipIf(process.platform === 'win32')('forge transcribe <link>', () => {
     ])
   })
 
+  it('refuses a link that is not a YouTube video, not looking for it as a file (05 #15)', async () => {
+    await setUp()
+    for (const link of ['https://youtube.com/watch', 'https://example.com/video.mp4']) {
+      const r = await run(intent(link))
+      expect(r.code).toBe(1)
+      expect(r.err.slice(0, 3)).toEqual([
+        '✕ Cannot transcribe this link',
+        '',
+        '  This is not a YouTube video link.',
+      ])
+    }
+  })
+
   it('says yt-dlp is needed when it is not installed', async () => {
     await setUp()
     process.env.XDG_CONFIG_HOME = await makeTempDir()

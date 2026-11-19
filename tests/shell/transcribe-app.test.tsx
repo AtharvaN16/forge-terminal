@@ -211,6 +211,18 @@ describe('transcribe on home', () => {
     app.stdin.write(ENTER)
     await until(() => frame(app).includes('This is a playlist.'))
   }, 30_000)
+
+  it('a link to no YouTube video is refused under the field, not looked for as a file', async () => {
+    const { app } = await setUp()
+    app.stdin.write('5')
+    await until(() => frame(app).includes('or a YouTube link'))
+    app.stdin.write('https://example.com/video.mp4')
+    await settle()
+    app.stdin.write(ENTER)
+    await until(() => frame(app).includes('This is not a YouTube video link.'))
+    expect(frame(app)).toContain('This is not a YouTube video link.')
+    expect(frame(app)).not.toContain('Check the filename')
+  }, 30_000)
 })
 
 describe('transcribe, from ↵ to Done', () => {
