@@ -716,9 +716,16 @@ function onGradientKey(
     return set({ stops, at: Math.min(win.at, stops.length) })
   }
   if (key.ctrl || key.meta || key.leftArrow || key.rightArrow || input === '') return same(s)
-  // Anything else typed goes into the box, which is then in hand.
+  // Typed fast, a colour and its ↵ arrive as one input ("0)\r"): the text
+  // goes in, then the ↵ is pressed. A control character in the box would move
+  // the terminal's cursor, so none goes in.
+  const at = input.search(/[\r\n]/)
+  const text = win.text + (at === -1 ? input : input.slice(0, at)).replace(/\p{Cc}/gu, '')
   const { wrong: _, ...rest } = win
-  return same({ ...s, win: { ...rest, at: box, text: win.text + input } })
+  const typed = same({ ...s, win: { ...rest, at: box, text } })
+  if (at === -1) return typed
+  const next = typed.state.win as typeof win
+  return onGradientKey(typed.state, next, '', { return: true })
 }
 
 /** Keys while a window is open: More's list, the Mode list, the Tweak sliders, a gradient's colours. */

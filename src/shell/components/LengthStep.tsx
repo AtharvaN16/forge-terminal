@@ -1,4 +1,4 @@
-import { Box } from 'ink'
+import { Box, type Key } from 'ink'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { clockOf, parseTime, stepsFor, timeOf } from '../../core/timecode.js'
 import type { MediaInfo } from '../../core/types.js'
@@ -108,7 +108,16 @@ export function LengthStep({
     return true
   }
 
-  useKeys((input, key) => {
+  const onKey = (input: string, key: Key) => {
+    // Typed fast, a time and its ↵ arrive as one input ("0:41\r"): each goes
+    // in as its own key, as when typed slowly.
+    if (input.length > 1 && /^[\d:.]*[\r\n]?$/.test(input)) {
+      for (const ch of input) {
+        if (ch === '\r' || ch === '\n') onKey('', { ...key, return: true })
+        else onKey(ch, key)
+      }
+      return
+    }
     const s = state.current
     if (key.escape) {
       if (s.typed !== undefined) set({ typed: undefined })
@@ -145,7 +154,8 @@ export function LengthStep({
     else if (TYPED.test(input) && s.moving !== 'range' && (s.typed ?? '').length < 10) {
       set({ typed: `${s.typed ?? ''}${input}` })
     }
-  })
+  }
+  useKeys(onKey)
 
   const { start, end, moving, step, typed } = state.current
   const kept = end - start

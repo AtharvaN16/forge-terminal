@@ -196,6 +196,32 @@ describe('colour, round two, in the app', () => {
     expect(lines(app.lastFrame())).toHaveLength(24)
   }, 30_000)
 
+  it('the Gradient box takes keys that arrive in one chunk, ↵ and held ⌫ among them (05 #13)', async () => {
+    const app = await colourHome()
+    app.stdin.write('s')
+    await waitFor(() => plain(app.lastFrame()).includes('type a hex'))
+    app.stdin.write('#2563EB')
+    await waitFor(() => plain(app.lastFrame()).includes('# new colour'))
+    app.stdin.write(SHIFT_RIGHT)
+    await waitFor(() => plain(app.lastFrame()).includes('╭─ Gradient'))
+    // Typed fast, a word and its ↵ reach the app as one read.
+    app.stdin.write('notacolour\r')
+    await waitFor(() => plain(app.lastFrame()).includes('wrong input'))
+    // A held ⌫ and what is typed next, in one read too.
+    app.stdin.write(`${'\x7f'.repeat(12)}rgb(300,0,0)\r`)
+    await settle()
+    const frame = plain(app.lastFrame())
+    expect(frame).not.toContain('\r')
+    expect(frame).toContain('rgb(300,0,0)')
+    expect(frame).toContain('wrong input')
+    expect(lines(app.lastFrame())).toHaveLength(24)
+    // And a colour with its ↵ in one read is added.
+    app.stdin.write(`${'\x7f'.repeat(12)}#F5A524\r`)
+    await waitFor(() => /2 +#F5A524/.test(plain(app.lastFrame())))
+    expect(plain(app.lastFrame())).toMatch(/2 +#F5A524/)
+    expect(plain(app.lastFrame())).not.toContain('wrong input')
+  }, 30_000)
+
   it('t on a scale opens Tweak over it; ↵ keeps the scale moved', async () => {
     const app = await colourHome()
     app.stdin.write('s')
