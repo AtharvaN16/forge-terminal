@@ -906,8 +906,26 @@ export function parseArgs(rawArgv: string[]): Intent {
   ) {
     return parseSubcommand(argv)
   }
-  const boosted = takeBoost(argv)
+  const boosted = takeBoost(splitShortEquals(argv))
   return parseConversionArgs(boosted.rest, boosted.scale)
+}
+
+/**
+ * `-o=out/x.webp` as `-o out/x.webp`. Commander reads a short flag's value as
+ * everything after the letter, so `-o=path` wrote into a folder named
+ * `=path`. Only the short flags that take a value; reading stops at `--`.
+ */
+function splitShortEquals(argv: string[]): string[] {
+  const end = argv.indexOf('--')
+  const head = end === -1 ? argv : argv.slice(0, end)
+  const tail = end === -1 ? [] : argv.slice(end)
+  return [
+    ...head.flatMap((a) => {
+      const m = /^(-[toq])=(.*)$/s.exec(a)
+      return m ? [m[1] as string, m[2] as string] : [a]
+    }),
+    ...tail,
+  ]
 }
 
 function parseSubcommand(argv: string[]): Intent {
@@ -1026,6 +1044,8 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
 
   const opts = program.opts()
   const inputs = program.args
+  // There is no stdout mode: `-o -` made a folder named `-`.
+  if (opts.output === '-') throw invalidArguments('-o needs a file or folder, not -.')
 
   if (opts.formats) return { kind: 'formats' }
   const media = parseMediaFlags(opts)

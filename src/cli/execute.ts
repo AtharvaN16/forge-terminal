@@ -325,8 +325,9 @@ async function buildRasterJob(
     // for a typed range, so it is passed through unparsed rather than
     // reparsed here. `destination` is a bare directory, matching what the
     // shell's own path picker always hands `plan()`; the CLI's `--output`
-    // can also name an exact file, but that has no meaning for a job that
-    // writes more than one page, so it is used as a folder here too.
+    // can also name an exact file, which has no meaning for a job that
+    // writes more than one page, so it is a folder here; one page out takes
+    // the file name below.
     planned = convertAction.plan([source], {
       target: intent.target,
       background: intent.options.background,
@@ -351,6 +352,15 @@ async function buildRasterJob(
   // plan() has no password field to fill in (see the note above) — this is
   // the one field this function adds on top of what it returned.
   if (password !== undefined) job.options.password = password
+  // One page out and `-o` names a file: that file, as for any one-output
+  // conversion (spec §9), not a folder of that name.
+  if (
+    job.outputs.length === 1 &&
+    intent.output !== undefined &&
+    !looksLikeDirectory(intent.output)
+  ) {
+    job.outputs = [resolve(intent.output)]
+  }
   return { job }
 }
 
