@@ -28,7 +28,7 @@ async function until(app: { lastFrame: () => string | undefined }, text: string,
   await settle(100)
 }
 
-/** A PNG converted to JPEG at 80 × 24: drop, JPEG, the quality, Save as. */
+/** A PNG converted to JPEG at 80 × 24: drop, JPEG, its default quality (82), Save as. */
 async function atDone() {
   const dir = await makeTempDir()
   const file = await makeGradientPng(dir, 'test.png', 64)
@@ -54,13 +54,13 @@ describe('Done, in the flow', () => {
     const out = lines(app.lastFrame())
     // The window's 24 rows, less the canvas's blank row on top.
     expect(out).toHaveLength(23)
-    expect(out[0]).toMatch(/JPEG ╱ 80 ╱ .+ ╱ test\.jpg ╱ Done ╱╱ *$/)
+    expect(out[0]).toMatch(/JPEG ╱ 82 ╱ .+ ╱ test\.jpg ╱ Done ╱╱ *$/)
     expect(out[22]).toMatch(/^ {3}←→ {2}choose {3}↵ {2}confirm +ctrl-c quit$/)
     const all = plain(app.lastFrame())
     // The strip says the chain (C1, presets-ux round 10) — the source, the
     // convert, and no + until Continue editing adds a step — and the change at its right;
     // one bar with the new file's name, the sizes on one row; the way on above the rule.
-    expect(all).toMatch(/^ {3}PNG ─▸ JPEG 80 +.*(\d+(\.\d)?% (smaller|larger)|same size) ?$/m)
+    expect(all).toMatch(/^ {3}PNG ─▸ JPEG 82 +.*(\d+(\.\d)?% (smaller|larger)|same size) ?$/m)
     expect(all).toContain('✓ test.jpg')
     expect(all).toMatch(/^ {2}(now|was) \S+ \S+ +(now|was) \S+ \S+ ?$/m)
     expect(all).toMatch(/^ {3,}o open +f \S+ +p save as preset +e continue editing +↵ Home *$/m)
@@ -112,6 +112,6 @@ describe('Done, in the flow', () => {
     app.stdin.write('e')
     // One list of every operation, the chain so far with ? for the next.
     await until(app, 'Convert to another format')
-    expect(plain(app.lastFrame())).toMatch(/Continue editing +PNG ─▸ JPEG 80 ─▸ {2}\?/)
+    expect(plain(app.lastFrame())).toMatch(/Continue editing +PNG ─▸ JPEG 82 ─▸ {2}\?/)
   }, 20_000)
 })

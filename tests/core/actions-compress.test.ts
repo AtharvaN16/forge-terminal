@@ -45,7 +45,8 @@ describe('compress action', () => {
   it('offers a slider once quality is chosen', () => {
     const s = spec({ mode: 'quality' }, 'quality')
     if (s?.kind !== 'slider') throw new Error('expected a slider')
-    expect(s.default).toBe(DEFAULT_PREFERENCES.quality)
+    // A JPEG's own default, the CLI's (B2).
+    expect(s.default).toBe(82)
     expect(s.min).toBe(1)
     expect(s.max).toBe(100)
   })
@@ -74,6 +75,22 @@ describe('compress action', () => {
     expect(at(65)).toBe(65)
     expect(at(50)).toBe(65)
     expect(at(10)).toBe(30)
+  })
+
+  it('opens on the file’s format default, or on the quality the user set (B2)', () => {
+    const at = (format: ImageInfo['format'], quality?: number) => {
+      const s = compressAction
+        .options(
+          [source({ format })],
+          { mode: 'quality' },
+          quality === undefined ? DEFAULT_PREFERENCES : { ...DEFAULT_PREFERENCES, quality },
+        )
+        .find((o) => o.id === 'quality')
+      return s?.kind === 'slider' ? s.default : undefined
+    }
+    expect(at('avif')).toBe(50)
+    expect(at('webp')).toBe(80)
+    expect(at('avif', 70)).toBe(70)
   })
 
   it('keeps the range for a JPEG', () => {

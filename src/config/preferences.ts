@@ -15,8 +15,12 @@ export interface Preferences {
   theme?: 'dark' | 'light'
   /** Stored with `~` unexpanded so the file survives being copied between machines. */
   defaultOutput: string
-  /** The value the quality slider opens on for lossy targets. */
-  quality: number
+  /**
+   * The value the quality slider opens on for lossy targets, when the user
+   * set one. Absent means each format's own default (`FORMATS[id].defaultQuality`),
+   * the same number the CLI uses — so it is never written out unless set.
+   */
+  quality?: number
   /** The once-a-day check for a newer Forge. Absent means on (src/update/check.ts). */
   updateCheck?: boolean
   /**
@@ -40,7 +44,6 @@ export interface Preferences {
 
 export const DEFAULT_PREFERENCES: Preferences = {
   defaultOutput: '~/Desktop',
-  quality: 80,
 }
 
 /**

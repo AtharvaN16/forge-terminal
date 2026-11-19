@@ -53,7 +53,7 @@ import { runPlan } from '../core/execute-jobs.js'
 import { boostScales } from '../core/extension-targets.js'
 import { finishedOf } from '../core/finish-notice.js'
 import { type FolderScan, scanFolder, scanOfFiles } from '../core/folder.js'
-import { FORMATS } from '../core/formats.js'
+import { FORMATS, openingQuality } from '../core/formats.js'
 import { compressFloor, hasPicture, sizeUnitsFor, soundBytes } from '../core/media.js'
 import { uniqueOutputPath } from '../core/output-path.js'
 import type { Preset } from '../core/preset.js'
@@ -2768,7 +2768,8 @@ export function App({
       }
       const [planned] = convertAction.plan([source], {
         target,
-        quality: livePrefs.quality,
+        // The user's own quality, or each format's default, as the slider opens.
+        ...(livePrefs.quality === undefined ? {} : { quality: livePrefs.quality }),
         destination: expandTilde(livePrefs.defaultOutput),
       })
       if (planned?.op !== 'convert') throw new Error('nothing to measure')
@@ -2803,7 +2804,10 @@ export function App({
       ? values.quality
       : qualitySpecNow?.kind === 'slider'
         ? qualitySpecNow.default
-        : livePrefs.quality
+        : openingQuality(
+            typeof values.target === 'string' ? (values.target as FormatId) : undefined,
+            livePrefs.quality,
+          )
   const measureQuality = useMemo<MeasureFn | undefined>(() => {
     if (
       source?.kind !== 'image' ||
@@ -4156,7 +4160,7 @@ export function App({
         const found = await suggestFormat({
           source,
           resultBytes: result.outputBytes,
-          quality: planned.options.quality ?? livePrefs.quality,
+          quality: planned.options.quality ?? openingQuality(planned.target, livePrefs.quality),
           encode: async (target, quality) =>
             (await encodeToBuffer(source, target, { ...planned.options, quality })).length,
         })

@@ -1,6 +1,6 @@
 import { rasterises, targetsFor } from '../capabilities.js'
 import { invalidArguments } from '../errors.js'
-import { FORMATS, formatById } from '../formats.js'
+import { FORMATS, formatById, openingQuality } from '../formats.js'
 import {
   rasterOutputPaths,
   resolveOutputPath,
@@ -208,7 +208,7 @@ export const convertAction: Action = {
         min: 1,
         max: 100,
         step: 5,
-        default: prefs.quality,
+        default: openingQuality(target as FormatId, prefs.quality),
       })
     }
 

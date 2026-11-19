@@ -72,7 +72,14 @@ describe('loadPreferences', () => {
     const { prefs } = await loadPreferences()
     expect(prefs.theme).toBeUndefined()
     expect(prefs.defaultOutput).toBe('~/Desktop')
-    expect(prefs.quality).toBe(80)
+    // Not set: each format's own default applies (B2), so none is invented.
+    expect(prefs.quality).toBeUndefined()
+  })
+
+  it('never writes a quality the user did not set', async () => {
+    await savePreferences({ theme: 'dark' })
+    const saved = JSON.parse(await readFile(configPath(), 'utf8'))
+    expect(saved).toEqual({ theme: 'dark' })
   })
 
   it('reads a valid file', async () => {
@@ -101,7 +108,7 @@ describe('loadPreferences', () => {
     await write(JSON.stringify({ theme: 'chartreuse', defaultOutput: '~/Pictures', quality: 999 }))
     const { prefs, warning } = await loadPreferences()
     expect(prefs.theme).toBeUndefined()
-    expect(prefs.quality).toBe(80)
+    expect(prefs.quality).toBeUndefined()
     expect(prefs.defaultOutput).toBe('~/Pictures')
     expect(warning).toBeTruthy()
   })

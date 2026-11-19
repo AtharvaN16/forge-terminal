@@ -32,17 +32,21 @@ async function waitFor(lastFrame: () => string | undefined, ok: (f: string) => b
   return plain(lastFrame())
 }
 
-const prefsFor = (dir: string) => ({
+const prefsFor = (dir: string, quality?: number) => ({
   ...DEFAULT_PREFERENCES,
   theme: 'dark' as const,
   defaultOutput: dir,
+  ...(quality === undefined ? {} : { quality }),
 })
 
-/** A PNG at Quality, converting to JPEG (the first lossy target). */
-async function atQuality() {
+/**
+ * A PNG at Quality, converting to JPEG (the first lossy target). With no
+ * quality of the user's own, the slider opens on JPEG's default, 82 (B2).
+ */
+async function atQuality(quality?: number) {
   const dir = await makeTempDir()
   const file = await makeGradientPng(dir, 'test.png', 200)
-  const app = render(<App initialWidth={80} initialHeight={24} prefs={prefsFor(dir)} />)
+  const app = render(<App initialWidth={80} initialHeight={24} prefs={prefsFor(dir, quality)} />)
   await settle()
   app.stdin.write(file)
   await settle()
@@ -65,12 +69,17 @@ async function realSize(file: string, quality: number) {
 }
 
 describe('Quality', () => {
-  it('titles the question and says what it is for, then the slider at the preference', async () => {
+  it('titles the question and says what it is for, then the slider at JPEG’s own default', async () => {
     const { app } = await atQuality()
     const frame = plain(app.lastFrame())
     expect(frame).toMatch(/^ {2}Quality {40,}JPEG$/m)
-    expect(frame).toMatch(/^ +80$/m)
+    expect(frame).toMatch(/^ +82$/m)
     expect(frame).toMatch(/^ {2}smaller {34}sharper$/m)
+  })
+
+  it('opens on the quality the user set, where they set one (B2)', async () => {
+    const { app } = await atQuality(60)
+    expect(plain(app.lastFrame())).toMatch(/^ +60$/m)
   })
 
   it('shows the measured size of the value it rests on, as an encode really made it', async () => {
@@ -78,7 +87,7 @@ describe('Quality', () => {
     const frame = await waitFor(app.lastFrame, (f) =>
       /smaller|larger|about the same/.test(sizeLine(f)),
     )
-    const expected = await realSize(file, 80)
+    const expected = await realSize(file, 82)
     expect(sizeLine(frame)).toMatch(
       new RegExp(`^ {2}${expected.replace('.', '\\.')}  (\\d+% (smaller|larger)|about the same)`),
     )
@@ -89,25 +98,25 @@ describe('Quality', () => {
     await waitFor(app.lastFrame, (f) => /smaller|larger|about the same/.test(sizeLine(f)))
     app.stdin.write(LEFT)
     await settle(60)
-    expect(plain(app.lastFrame())).toMatch(/^ +75$/m)
+    expect(plain(app.lastFrame())).toMatch(/^ +77$/m)
     expect(sizeLine(plain(app.lastFrame()))).toMatch(/measuring/)
     const frame = await waitFor(app.lastFrame, (f) =>
       /smaller|larger|about the same/.test(sizeLine(f)),
     )
-    expect(sizeLine(frame)).toContain(await realSize(file, 75))
+    expect(sizeLine(frame)).toContain(await realSize(file, 77))
   })
 
-  it('remembers a size it has measured: back at 80 there is nothing to wait for', async () => {
+  it('remembers a size it has measured: back at 82 there is nothing to wait for', async () => {
     const { app, file } = await atQuality()
     await waitFor(app.lastFrame, (f) => /smaller|larger|about the same/.test(sizeLine(f)))
     app.stdin.write(LEFT)
     await waitFor(
       app.lastFrame,
-      (f) => /75/.test(f) && /smaller|larger|about the same/.test(sizeLine(f)),
+      (f) => /77/.test(f) && /smaller|larger|about the same/.test(sizeLine(f)),
     )
     app.stdin.write(RIGHT)
     await settle(40)
-    expect(sizeLine(plain(app.lastFrame()))).toContain(await realSize(file, 80))
+    expect(sizeLine(plain(app.lastFrame()))).toContain(await realSize(file, 82))
   })
 
   it('keys: ←→ adjust and ↵ confirm, with mode, back and quit in the footnote', async () => {

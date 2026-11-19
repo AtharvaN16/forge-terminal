@@ -26,8 +26,8 @@ describe('forge config', () => {
     const text = stdout.join('\n')
     expect(text).toContain('output')
     expect(text).toContain('~/Desktop')
-    expect(text).toContain('quality')
-    expect(text).toContain('80')
+    // No quality of the user's own: each format keeps its default (B2).
+    expect(text).toMatch(/quality\s+not set/)
   })
 
   it('list says when no theme has been chosen', async () => {
@@ -94,7 +94,7 @@ describe('forge config', () => {
     await expect(
       runConfig({ kind: 'config', action: 'set', key: 'quality', value: '500' }),
     ).rejects.toMatchObject({ code: 'invalid-arguments' })
-    expect((await loadPreferences()).prefs.quality).toBe(80)
+    expect((await loadPreferences()).prefs.quality).toBeUndefined()
   })
 
   it('writes a rejected value to stderr with exit 2, nothing to stdout', async () => {
@@ -118,7 +118,7 @@ describe('forge config', () => {
     expect(config).toEqual({
       output: '~/Desktop',
       theme: null,
-      quality: 80,
+      quality: null,
       'update-check': 'on',
       path: join(dir, 'forge', 'config.json'),
     })

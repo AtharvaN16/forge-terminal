@@ -57,7 +57,7 @@ describe('Save as, in the flow', () => {
     const { app } = await atSaveAs()
     const out = lines(app.lastFrame())
     expect(out).toContain('  Save as')
-    expect(out.find((l) => l.includes('convert ╱'))).toMatch(/ JPEG ╱ 80 ╱ Save as ╱╱ *$/)
+    expect(out.find((l) => l.includes('convert ╱'))).toMatch(/ JPEG ╱ 82 ╱ Save as ╱╱ *$/)
     // The default output is the file's own folder here.
     expect(plain(app.lastFrame())).toMatch(/name +test +\.jpg/)
     expect(plain(app.lastFrame())).toMatch(/▌ Same location/)

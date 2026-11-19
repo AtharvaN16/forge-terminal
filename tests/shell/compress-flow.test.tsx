@@ -28,7 +28,9 @@ async function toCompress(name = 'photo.jpg') {
   await sharp(await makeGradientPng(dir, 'smooth.png', 128))
     .jpeg({ quality: 95 })
     .toFile(file)
-  const prefs = { ...DEFAULT_PREFERENCES, theme: 'dark' as const, defaultOutput: dir }
+  // A quality of the user's own, 80: at JPEG's default (82) this small
+  // gradient's WebP is just under the quarter the suggestion needs.
+  const prefs = { ...DEFAULT_PREFERENCES, theme: 'dark' as const, defaultOutput: dir, quality: 80 }
   const app = render(<App initialWidth={100} prefs={prefs} />)
   app.stdin.write('/compress')
   await settle()

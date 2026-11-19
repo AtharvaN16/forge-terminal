@@ -116,6 +116,18 @@ describe('convert action options', () => {
     expect(quality.default).toBe(80)
   })
 
+  it('opens the slider on the target format’s own default when the user set none (B2)', () => {
+    const at = (target: string) => {
+      const s = convertAction
+        .options([source()], { target }, DEFAULT_PREFERENCES)
+        .find((o) => o.id === 'quality')
+      return s?.kind === 'slider' ? s.default : undefined
+    }
+    expect(at('jpeg')).toBe(82)
+    expect(at('webp')).toBe(80)
+    expect(at('avif')).toBe(50)
+  })
+
   it('omits the quality slider for a lossless target', () => {
     const specs = convertAction.options([source()], { target: 'png' }, DEFAULT_PREFERENCES)
     expect(specs.find((s) => s.id === 'quality')).toBeUndefined()

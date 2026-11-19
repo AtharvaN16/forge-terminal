@@ -3,7 +3,7 @@ import { extname, join, resolve } from 'node:path'
 import { probe } from '../engines/registry.js'
 import { targetIdsFor } from './capabilities.js'
 import { isForgeError } from './errors.js'
-import { FORMATS } from './formats.js'
+import { FORMATS, openingQuality } from './formats.js'
 import type { InputFailure } from './resolve.js'
 import { defaultConcurrency, pool } from './run.js'
 import type { FormatId, SourceInfo } from './types.js'
@@ -268,7 +268,10 @@ export function kindTargets(sources: SourceInfo[]): FormatId[] {
 }
 
 /** The answer a kind starts with: WebP for images, PNG at 150 dpi for PDFs, else the first. */
-export function defaultAnswer(sources: SourceInfo[], quality: number): KindAnswer | undefined {
+export function defaultAnswer(
+  sources: SourceInfo[],
+  quality: number | undefined,
+): KindAnswer | undefined {
   const targets = kindTargets(sources)
   const first = sources[0]
   const preferred: FormatId | undefined =
@@ -278,10 +281,17 @@ export function defaultAnswer(sources: SourceInfo[], quality: number): KindAnswe
   return answerFor(sources, target, quality)
 }
 
-/** The answer for `target`, with the setting that target asks for at its default. */
-export function answerFor(sources: SourceInfo[], target: FormatId, quality: number): KindAnswer {
+/**
+ * The answer for `target`, with the setting that target asks for at its
+ * default. `quality` is the user's own; left out, the target's default.
+ */
+export function answerFor(
+  sources: SourceInfo[],
+  target: FormatId,
+  quality: number | undefined,
+): KindAnswer {
   const answer: KindAnswer = { target }
-  if (FORMATS[target].lossy) answer.quality = quality
+  if (FORMATS[target].lossy) answer.quality = openingQuality(target, quality)
   if (
     sources.some((s) => s.kind === 'document' && s.format === 'pdf') &&
     (target === 'png' || target === 'jpeg')
