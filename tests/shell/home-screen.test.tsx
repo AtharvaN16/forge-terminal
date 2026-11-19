@@ -166,10 +166,11 @@ describe('the home screen at other sizes', () => {
   })
 
   it('makes room under the field for a note taller than the list, from the drop zone', () => {
-    // A failed run's E5 panel: 6 rows, a blank row above it and the rule below.
+    // A failed run's E5 panel: 6 rows, a blank row above it, and "/ menu" and
+    // the rule below (QA 06 #3: the menu row was not counted, so the rule fell off).
     const layout = homeLayout(80, 24, 6)
-    expect(layout.list).toBeGreaterThanOrEqual(1 + 6 + 1)
-    expect(layout).toEqual({ brand: true, surface: 5, list: 8 })
+    expect(layout.list).toBeGreaterThanOrEqual(1 + 6 + 1 + 1)
+    expect(layout).toEqual({ brand: true, surface: 4, list: 9 })
     // A note that fits the list as it is changes nothing.
     expect(homeLayout(80, 24, 2)).toEqual(homeLayout(80, 24))
   })

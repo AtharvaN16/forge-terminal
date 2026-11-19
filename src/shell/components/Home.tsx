@@ -80,11 +80,11 @@ export interface HomeLayout {
 
 /**
  * `noteRows`: a note under the field that the list must hold (a failed run's
- * E5 panel), with its blank row above and the rule below; the drop surface
- * gives up what the list lacks for it.
+ * E5 panel), with its blank row above, the "/ menu" row and the rule below;
+ * the drop surface gives up what the list lacks for it.
  */
 export function homeLayout(width: number, height: number, noteRows = 0): HomeLayout {
-  const listMin = Math.max(LIST_MIN, noteRows + 2)
+  const listMin = Math.max(LIST_MIN, noteRows > 0 ? noteRows + 3 : 0)
   const word = WORDMARK3[0]?.length ?? 0
   const brandFits = width - HOME_MARGIN * 2 - word - 3 >= 2
   if (brandFits) {
@@ -96,6 +96,9 @@ export function homeLayout(width: number, height: number, noteRows = 0): HomeLay
   if (surface >= SURFACE_MIN) return { brand: false, surface, list: height - BASE - surface }
   return { brand: false, surface: 0, list: Math.max(0, height - BASE) }
 }
+
+/** The most rows notes under home's field may take: all but the screen's own, the drop surface given up. */
+export const homeNoteRoom = (height: number): number => Math.max(0, height - BASE - 3)
 
 type Pair = [string, string]
 export interface KeySet {

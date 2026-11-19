@@ -115,12 +115,19 @@ import { ExactSizeStep } from './components/ExactSizeStep.js'
 import { FfmpegStep } from './components/FfmpegStep.js'
 import { HeaderBar, isWorking } from './components/HeaderBar.js'
 import { HintBar } from './components/HintBar.js'
-import { Home, homeKeys, Runs } from './components/Home.js'
+import { Home, homeKeys, homeNoteRoom, Runs } from './components/Home.js'
 import { type Cut, LengthStep } from './components/LengthStep.js'
 import { MediaFormatPicker } from './components/MediaFormatPicker.js'
 import { MenuPopup, menuBodyRows } from './components/MenuPopup.js'
 import { NameTaken } from './components/NameTaken.js'
-import { isNotice, type Notice, Notices, NoticesContext, noticeRows } from './components/Notices.js'
+import {
+  fittingNotices,
+  isNotice,
+  type Notice,
+  Notices,
+  NoticesContext,
+  noticeRows,
+} from './components/Notices.js'
 import { PageGrid } from './components/PageGrid.js'
 import { PresetRunScreen } from './components/PresetRun.js'
 import { Prompt } from './components/Prompt.js'
@@ -2405,7 +2412,11 @@ export function App({
         letGoTranscribing()
         return
       }
-      if (stage.sources.length === 0 && stage.failures.length === 0) return
+      // Nothing staged: esc lets what home is saying go to the scrollback.
+      if (stage.sources.length === 0 && stage.failures.length === 0) {
+        commitNotices()
+        return
+      }
       ++requestId.current
       setStage(clearStage())
       setFresh({ count: 0, at: 0 })
@@ -5082,7 +5093,10 @@ export function App({
   // Home draws the notices under its field, and makes room for them (a
   // refusal of what was typed takes the slot first); every other screen
   // above its keys.
-  const homeNotices = onHome && !homeError ? liveNotices : NO_NOTICES
+  const homeNotices =
+    onHome && !homeError
+      ? fittingNotices(liveNotices, width, palette, homeNoteRoom(height))
+      : NO_NOTICES
   const keyNotices = onHome ? NO_NOTICES : liveNotices
 
   /**
