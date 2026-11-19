@@ -289,6 +289,23 @@ function reportFatal(e: unknown): void {
   process.stderr.write(`${fatalLines(e, argv.includes('--debug')).join('\n')}\n`)
 }
 
+/**
+ * `forge probe … | head`: the reader left, so there is no one to tell. Exit
+ * quietly rather than with Node's raw "Unhandled 'error' event … EPIPE"
+ * (07-cli #3). Any other stream error is still thrown. `forge mcp` keeps its
+ * own handling (src/mcp/).
+ */
+function quietOnClosedPipe(stream: NodeJS.WriteStream): void {
+  stream.on('error', (e: NodeJS.ErrnoException) => {
+    if (e.code !== 'EPIPE') throw e
+    process.exit()
+  })
+}
+if (process.argv[2] !== 'mcp') {
+  quietOnClosedPipe(process.stdout)
+  quietOnClosedPipe(process.stderr)
+}
+
 let settled = false
 guardUnsettled(() => settled, reportFatal)
 try {
