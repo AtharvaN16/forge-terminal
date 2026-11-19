@@ -131,6 +131,13 @@ async function main(): Promise<void> {
         process.exitCode = 2
         return
       }
+      // A terminal that says it cannot draw (TERM=dumb: Emacs shell-mode, some
+      // IDE panes) gets the help and exit 0 (spec §10), never the full-screen app.
+      // parseArgs prints it and throws Commander's helpDisplayed, caught below.
+      if (process.env.TERM === 'dumb') {
+        parseArgs(['--help'])
+        return
+      }
       // Before the shell — and therefore before Ink, and therefore before
       // chalk, which fixes its colour level at import time and never
       // reconsults the environment afterwards. See shell/theme.ts.

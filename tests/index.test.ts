@@ -87,6 +87,13 @@ describe('shell launch gate', () => {
     expect(result.stderr).toContain('Forge needs a file and a target format.')
     expect(`${result.stdout}${result.stderr}`).not.toContain('setRawMode')
   })
+
+  it('prints the help and exits 0 on TERM=dumb, never starting the full-screen app (B7)', async () => {
+    const result = await spawnScript(join(process.cwd(), 'tests', 'helpers', 'tty-dumb-child.ts'))
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout).toContain('Exit codes:')
+    expect(result.stdout).not.toContain('\x1b[?1049h')
+  })
 })
 
 describe('CLI batch progress', () => {
