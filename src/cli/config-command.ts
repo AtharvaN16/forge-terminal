@@ -1,4 +1,6 @@
-import { configPath, loadPreferences, savePreferences } from '../config/preferences.js'
+import { stat } from 'node:fs/promises'
+import { isAbsolute, resolve } from 'node:path'
+import { configPath, expandTilde, loadPreferences, savePreferences } from '../config/preferences.js'
 import { invalidArguments } from '../core/errors.js'
 import type { Warning } from '../core/types.js'
 
@@ -101,11 +103,19 @@ export async function runConfig(intent: ConfigIntent): Promise<ConfigResult> {
   if (value.trim().length === 0) {
     throw invalidArguments('Output must be a folder path.')
   }
-  await savePreferences({ defaultOutput: value })
+  // A relative folder is fixed against where this was typed: stored as given,
+  // it would mean somewhere else wherever Forge is started next. `~` stays,
+  // as the default `~/Desktop` does, and is expanded when it is used.
+  const folder = value.startsWith('~') || isAbsolute(value) ? value : resolve(value)
+  const at = await stat(expandTilde(folder)).catch(() => undefined)
+  if (at !== undefined && !at.isDirectory()) {
+    throw invalidArguments('Output must be a folder path.')
+  }
+  await savePreferences({ defaultOutput: folder })
   return {
-    stdout: [`output is now ${value}`],
+    stdout: [`output is now ${folder}`],
     exitCode: 0,
-    config: { output: value },
+    config: { output: folder },
     warnings: [],
   }
 }
