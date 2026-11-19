@@ -1,10 +1,17 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { planFolderFile } from '../../src/core/batch.js'
 import { defaultAnswer, kindTargets, scanFolder, sniffKind } from '../../src/core/folder.js'
 import type { SourceInfo } from '../../src/core/types.js'
-import { makeCorruptFile, makeJpeg, makePdf, makePng, makeTempDir } from '../helpers/fixtures.js'
+import {
+  makeAnimatedGif,
+  makeCorruptFile,
+  makeJpeg,
+  makePdf,
+  makePng,
+  makeTempDir,
+} from '../helpers/fixtures.js'
 
 const names = (paths: { path: string }[]) => paths.map((s) => basename(s.path)).sort()
 
@@ -123,6 +130,43 @@ describe('kindTargets', () => {
     expect(targets).toContain('webp')
     expect(targets.indexOf('jpeg')).toBeLessThan(targets.indexOf('webp'))
   })
+
+  it('offers only what every file can become or already is (B3)', async () => {
+    const dir = await makeTempDir()
+    await makeJpeg(dir, 'a.jpg')
+    await makePng(dir, 'b.png')
+    await makeAnimatedGif(dir, 'c.gif')
+    const images = (await scanFolder(dir)).kinds[0]
+    const targets = kindTargets(images?.sources ?? [])
+    // Only the GIF can become a video: offering one failed the other two.
+    expect(targets).not.toContain('mp4')
+    expect(targets).not.toContain('webm')
+    expect(targets).toContain('gif')
+    expect(targets).toContain('pdf')
+  })
+
+  it('never offers what every file already is', async () => {
+    const dir = await makeTempDir()
+    await makeJpeg(dir, 'a.jpg')
+    await makeJpeg(dir, 'b.jpg')
+    const images = (await scanFolder(dir)).kinds[0]
+    expect(kindTargets(images?.sources ?? [])).not.toContain('jpeg')
+  })
+
+  it.skipIf(process.platform !== 'darwin')(
+    'still offers PDF for JPEGs and a HEIC together',
+    async () => {
+      const dir = await makeTempDir()
+      await makeJpeg(dir, 'a.jpg')
+      await copyFile(
+        join(process.cwd(), 'tests', 'fixtures', 'heic', 'small.heic'),
+        join(dir, 'b.heic'),
+      )
+      const images = (await scanFolder(dir)).kinds[0]
+      expect(images?.count).toBe(2)
+      expect(kindTargets(images?.sources ?? [])).toContain('pdf')
+    },
+  )
 })
 
 describe('defaultAnswer', () => {

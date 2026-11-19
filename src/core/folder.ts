@@ -258,13 +258,17 @@ export async function readFolderFile(path: string): Promise<FolderFileRead> {
 }
 
 /**
- * Every format some file of the kind can become, in the formats' own order.
- * The union, not the intersection: a folder that already holds WebPs must
- * still offer WebP for its JPEGs; the WebPs are left alone as "already WebP".
+ * The formats every file of the kind can become or already is, and at least
+ * one is not, in the formats' own order (2026-11, B3). A folder that already
+ * holds WebPs still offers WebP for its JPEGs — the WebPs are left alone as
+ * "already WebP" — but a format only one file can become (a GIF's MP4 among
+ * photos) is not offered: picking it failed every other file.
  */
 export function kindTargets(sources: SourceInfo[]): FormatId[] {
-  const can = new Set(sources.flatMap((s) => targetIdsFor(s).filter((t) => t !== s.format)))
-  return (Object.keys(FORMATS) as FormatId[]).filter((id) => can.has(id))
+  const fits = (id: FormatId) =>
+    sources.every((s) => s.format === id || targetIdsFor(s).includes(id)) &&
+    sources.some((s) => s.format !== id)
+  return (Object.keys(FORMATS) as FormatId[]).filter(fits)
 }
 
 /** The answer a kind starts with: WebP for images, PNG at 150 dpi for PDFs, else the first. */
