@@ -68,6 +68,26 @@ describe('parseArgs', () => {
     })
   })
 
+  it('refuses a --background that is not a colour, whatever the target', () => {
+    for (const to of ['jpg', 'png']) {
+      expect(codeOf(['a.png', '--to', to, '--background', 'notacolour'])).toBe('invalid-arguments')
+      expect(codeOf(['a.png', '--to', to, '--background', ''])).toBe('invalid-arguments')
+    }
+    expect(codeOf(['a.png', '--resize', '50%', '--background', 'nope'])).toBe('invalid-arguments')
+    expect(codeOf(['a.png', '--to', 'jpg', '--sharpen', '--background', 'nope'])).toBe(
+      'invalid-arguments',
+    )
+  })
+
+  it('reads --background as the colour box does, into a hex sharp takes', () => {
+    expect(parseArgs(['a.png', '--to', 'jpg', '--background', 'oklch(0.7 0.1 250)'])).toMatchObject(
+      { options: { background: expect.stringMatching(/^#[0-9a-f]{6}$/) } },
+    )
+    expect(parseArgs(['a.png', '--to', 'jpg', '--background', 'Red'])).toMatchObject({
+      options: { background: '#ff0000' },
+    })
+  })
+
   it('returns the formats intent', () => {
     expect(parseArgs(['--formats'])).toEqual({ kind: 'formats' })
   })

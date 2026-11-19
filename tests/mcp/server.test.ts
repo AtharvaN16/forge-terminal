@@ -503,6 +503,19 @@ describe('forge_pdf', () => {
   })
 })
 
+describe('forge_convert background', () => {
+  it('refuses a background that is not a colour before touching a file', async () => {
+    const dir = await makeTempDir()
+    const png = await makeTransparentPng(dir, 'a.png')
+    for (const to of ['jpeg', 'png']) {
+      const out = await call('forge_convert', { paths: [png], to, background: 'notacolour' })
+      expect(out.isError).toBe(true)
+      expect(out.doc.failures[0]?.code).toBe('invalid-arguments')
+    }
+    expect(await readdir(dir)).toEqual(['a.png'])
+  })
+})
+
 describe('forge_probe and forge_formats', () => {
   it('probes with the same facts as the CLI', async () => {
     const dir = await makeTempDir()

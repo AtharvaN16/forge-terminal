@@ -1,8 +1,8 @@
 import { Command, CommanderError } from 'commander'
-import { parseColour } from '../core/colour/parse.js'
+import { backgroundHex, parseColour } from '../core/colour/parse.js'
 import type { Rgb } from '../core/colour/space.js'
 import { parseAspect } from '../core/crop.js'
-import { invalidArguments, invalidDpi } from '../core/errors.js'
+import { badBackground, invalidArguments, invalidDpi } from '../core/errors.js'
 import type { BoostScale } from '../core/extension-targets.js'
 import { removeBackgroundTargetRefusal } from '../core/extension-targets.js'
 import { formatById } from '../core/formats.js'
@@ -1024,6 +1024,8 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   const inputs = program.args
 
   if (opts.formats) return { kind: 'formats' }
+  const background = backgroundHex(String(opts.background))
+  if (background === undefined) throw badBackground(String(opts.background))
   const media = parseMediaFlags(opts)
   if (media !== undefined && opts.trim) {
     throw invalidArguments(
@@ -1149,7 +1151,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       )
     }
     const options: ConvertOptions = {
-      background: String(opts.background),
+      background,
       keepMetadata: Boolean(opts.keepMetadata),
     }
     if (opts.quality !== undefined) options.quality = parseQuality(String(opts.quality))
@@ -1201,7 +1203,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       if (refusal) throw refusal
     }
     const options: ConvertOptions = {
-      background: String(opts.background),
+      background,
       keepMetadata: Boolean(opts.keepMetadata),
     }
     if (opts.quality !== undefined) options.quality = parseQuality(String(opts.quality))
@@ -1325,7 +1327,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     }
 
     const compressOptions: ConvertOptions = {
-      background: String(opts.background),
+      background,
       keepMetadata: Boolean(opts.keepMetadata),
     }
 
@@ -1383,7 +1385,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   }
 
   const options: ConvertOptions = {
-    background: String(opts.background),
+    background,
     keepMetadata: Boolean(opts.keepMetadata),
   }
   if (opts.quality !== undefined) options.quality = parseQuality(String(opts.quality))

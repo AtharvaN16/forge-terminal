@@ -698,6 +698,14 @@ export function invalidArguments(detail: string, hint?: string): ForgeError {
   return new ForgeError({ code: 'invalid-arguments', title: 'Invalid arguments', detail, hint })
 }
 
+/** `--background` (or MCP `background`) that is not a colour. */
+export function badBackground(raw: string, flag = '--background'): ForgeError {
+  return invalidArguments(
+    `${flag} takes a colour, not "${raw}".`,
+    'Try a hex code (ffffff), rgb(), hsl(), oklch() or a colour name.',
+  )
+}
+
 export function invalidPageRange(_input: string, detail: string, pageCount: number): ForgeError {
   return new ForgeError({
     code: 'invalid-page-range',
