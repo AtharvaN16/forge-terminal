@@ -718,6 +718,17 @@ export function emptyDirectory(path: string): ForgeError {
   })
 }
 
+/** The config folder cannot be written: a read-only home, or XDG_CONFIG_HOME naming a file. */
+export function settingsNotSaved(dir: string, cause: unknown): ForgeError {
+  const code = (cause as NodeJS.ErrnoException | null)?.code
+  return new ForgeError({
+    code: code !== undefined && PERMISSION_CODES.has(code) ? 'permission-denied' : 'output-invalid',
+    title: 'Settings not saved',
+    detail: `${dir} is not a folder Forge can write to.`,
+    cause,
+  })
+}
+
 export function invalidArguments(detail: string, hint?: string): ForgeError {
   return new ForgeError({ code: 'invalid-arguments', title: 'Invalid arguments', detail, hint })
 }

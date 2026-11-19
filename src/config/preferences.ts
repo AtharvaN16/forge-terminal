@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { settingsNotSaved } from '../core/errors.js'
 import { type Preset, parsePreset } from '../core/preset.js'
 import { isOutput, type Output } from '../core/transcribe/output.js'
 import { knownFolder } from '../utils/known-folders.js'
@@ -137,18 +138,19 @@ function validate(raw: Record<string, unknown>): { prefs: Preferences; rejected:
 }
 
 /** The parsed file, or undefined if it is missing, unreadable, or not an object. */
-async function readRaw(): Promise<Record<string, unknown> | undefined> {
+/** The config as an object, `missing`, or `broken` when it is there but not one. */
+async function readRaw(): Promise<Record<string, unknown> | 'missing' | 'broken'> {
   let text: string
   try {
     text = await readFile(configPath(), 'utf8')
   } catch {
-    return undefined
+    return 'missing'
   }
   try {
     const parsed: unknown = JSON.parse(text)
-    return isRecord(parsed) ? parsed : undefined
+    return isRecord(parsed) ? parsed : 'broken'
   } catch {
-    return undefined
+    return 'broken'
   }
 }
 
@@ -206,10 +208,21 @@ export async function loadPreferences(): Promise<{ prefs: Preferences; warning?:
  */
 export async function savePreferences(patch: Partial<Preferences>): Promise<void> {
   const path = configPath()
-  await mkdir(dirname(path), { recursive: true })
+  try {
+    await mkdir(dirname(path), { recursive: true })
+  } catch (e) {
+    throw settingsNotSaved(dirname(path), e)
+  }
 
-  const existing = (await readRaw()) ?? {}
-  const merged: Record<string, unknown> = { ...existing }
+  const raw = await readRaw()
+  // A config that will not parse still holds settings someone may want back
+  // (loadPreferences warned of it): kept beside it before it is replaced.
+  if (raw === 'broken') {
+    await copyFile(path, `${path}.bak`).catch((e: unknown) => {
+      throw settingsNotSaved(dirname(path), e)
+    })
+  }
+  const merged: Record<string, unknown> = typeof raw === 'object' ? { ...raw } : {}
   for (const [key, value] of Object.entries(patch)) {
     if (value !== undefined) merged[key] = value
   }
@@ -220,6 +233,6 @@ export async function savePreferences(patch: Partial<Preferences>): Promise<void
     await rename(temp, path)
   } catch (e) {
     await unlink(temp).catch(() => {})
-    throw e
+    throw settingsNotSaved(dirname(path), e)
   }
 }
