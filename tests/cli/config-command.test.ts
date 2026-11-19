@@ -1,5 +1,5 @@
 import { mkdtemp, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runConfig } from '../../src/cli/config-command.js'
@@ -41,15 +41,37 @@ describe('forge config', () => {
     expect(stdout[0]).toBe(join(dir, 'forge', 'config.json'))
   })
 
-  it('set output writes the value', async () => {
-    const { exitCode } = await runConfig({
+  it('set output expands a leading ~ and echoes where it is', async () => {
+    const { exitCode, stdout } = await runConfig({
       kind: 'config',
       action: 'set',
       key: 'output',
       value: '~/Pictures',
     })
     expect(exitCode).toBe(0)
-    expect((await loadPreferences()).prefs.defaultOutput).toBe('~/Pictures')
+    expect((await loadPreferences()).prefs.defaultOutput).toBe(join(homedir(), 'Pictures'))
+    expect(stdout[0]).toBe(`output is now ${join(homedir(), 'Pictures')}`)
+  })
+
+  it('set output accepts a folder that does not exist yet', async () => {
+    const missing = join(dir, 'later', 'deeper')
+    const { exitCode } = await runConfig({
+      kind: 'config',
+      action: 'set',
+      key: 'output',
+      value: missing,
+    })
+    expect(exitCode).toBe(0)
+    expect((await loadPreferences()).prefs.defaultOutput).toBe(missing)
+  })
+
+  it('set output refuses a path with a file in the way, writing nothing', async () => {
+    const file = join(dir, 'a-file.txt')
+    await writeFile(file, 'x')
+    await expect(
+      runConfig({ kind: 'config', action: 'set', key: 'output', value: join(file, 'sub') }),
+    ).rejects.toMatchObject({ code: 'invalid-arguments' })
+    expect((await loadPreferences()).prefs.defaultOutput).toBe('~/Desktop')
   })
 
   it('set output stores a relative folder as absolute, so it does not move with the shell (07-cli #11)', async () => {

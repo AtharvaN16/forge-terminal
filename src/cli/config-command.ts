@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { isAbsolute, resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { configPath, expandTilde, loadPreferences, savePreferences } from '../config/preferences.js'
 import { invalidArguments } from '../core/errors.js'
 import type { Warning } from '../core/types.js'
@@ -103,13 +103,23 @@ export async function runConfig(intent: ConfigIntent): Promise<ConfigResult> {
   if (value.trim().length === 0) {
     throw invalidArguments('Output must be a folder path.')
   }
-  // A relative folder is fixed against where this was typed: stored as given,
-  // it would mean somewhere else wherever Forge is started next. `~` stays,
-  // as the default `~/Desktop` does, and is expanded when it is used.
-  const folder = value.startsWith('~') || isAbsolute(value) ? value : resolve(value)
-  const at = await stat(expandTilde(folder)).catch(() => undefined)
-  if (at !== undefined && !at.isDirectory()) {
-    throw invalidArguments('Output must be a folder path.')
+  // Stored absolute: a relative folder is fixed against where this was typed,
+  // or it would mean somewhere else wherever Forge is started next; a leading
+  // `~` is home, as the app's typed path reads it.
+  const folder = resolve(expandTilde(value))
+  // A missing folder is made on the first save. A file anywhere along the
+  // path means no folder can be made there.
+  let probe = folder
+  for (;;) {
+    const at = await stat(probe).catch((e: NodeJS.ErrnoException) => e)
+    if (!(at instanceof Error)) {
+      if (!at.isDirectory()) throw invalidArguments('Output must be a folder path.')
+      break
+    }
+    if (at.code === 'ENOTDIR') throw invalidArguments('Output must be a folder path.')
+    const up = dirname(probe)
+    if (up === probe) break
+    probe = up
   }
   await savePreferences({ defaultOutput: folder })
   return {
