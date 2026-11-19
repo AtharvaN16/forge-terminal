@@ -44,8 +44,33 @@ describe('the edit picker’s split (S1)', () => {
     await settle()
     const lines = (app.lastFrame() ?? '').split('\n')
     const boost = lines.findIndex((l) => l.includes('Boost resolution'))
-    expect(lines[boost]).toMatch(/❯ Boost resolution +‹ 2× › +│/)
-    expect(lines[boost + 1]).toMatch(/^ +Remove background +│/)
+    expect(lines[boost]).toMatch(/❯ Boost resolution +‹ 2× ›/)
+    expect(lines[boost + 1]).toMatch(/^ +Remove background/)
+  })
+
+  it('drops the pane where it would be narrower than its words (QA 06 #2)', async () => {
+    const app = picker(60)
+    await settle()
+    const frame = app.lastFrame() ?? ''
+    // The title stays on screen: no pane a word wide, a line per word.
+    expect(frame.split('\n')[0]).toContain('Edit JPEG')
+    expect(frame).not.toContain('│')
+    expect(frame.split('\n').length).toBeLessThanOrEqual(editRows(photo).length + 6)
+  })
+
+  it('wraps the pane’s words itself: no line starts with a space (QA 06 #2)', async () => {
+    for (const width of [72, 80, 90, 100]) {
+      const app = picker(width)
+      await settle()
+      for (let i = 0; i < 12; i++) {
+        for (const line of (app.lastFrame() ?? '').split('\n')) {
+          const pane = line.split('│')[1]
+          if (pane !== undefined) expect(pane, `${width}: ${line}`).not.toMatch(/^ {3}\S/)
+        }
+        app.stdin.write(DOWN)
+        await settle()
+      }
+    }
   })
 
   it('with no Remove background row, keeps the blank row after Boost', async () => {
