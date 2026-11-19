@@ -287,7 +287,7 @@ rather than a list. Ten JPEGs produce ten PDFs. Afterwards:
 ```
 ✓ 10 files converted   14 MB ──→ 9.1 MB
 
-10 separate PDFs. Merge them into one?   y / n
+Merge 10 PDFs into one?   y / n
 ```
 
 Answering yes runs the existing merge action over the outputs. The offer is a

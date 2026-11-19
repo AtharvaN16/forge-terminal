@@ -219,8 +219,8 @@ describe('transcribe on home', () => {
     app.stdin.write('https://example.com/video.mp4')
     await settle()
     app.stdin.write(ENTER)
-    await until(() => frame(app).includes('This is not a YouTube video link.'))
-    expect(frame(app)).toContain('This is not a YouTube video link.')
+    await until(() => frame(app).includes('This is not a YouTube video.'))
+    expect(frame(app)).toContain('This is not a YouTube video.')
     expect(frame(app)).not.toContain('Check the filename')
   }, 30_000)
 })
@@ -515,6 +515,30 @@ describe('the Format step', () => {
     await until(() => frame(s.app).includes('✓ talk.pdf'))
     const bytes = await readFile(join(s.out, 'talk.pdf'))
     expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-')
+  }, 40_000)
+
+  it('a PDF Forge set with no font for some of it says which, on Done (QA round 2 A13)', async () => {
+    const s = await setUp('available', {
+      whisper: true,
+      run: [{ ...RESULT, notes: undefined, segments: [{ start: 0, end: 3, text: 'नमस्ते' }] }],
+    })
+    s.app.stdin.write('5')
+    await until(() => frame(s.app).includes('or a YouTube link'))
+    s.app.stdin.write(s.input)
+    await until(() => frame(s.app).includes('1:01:57'))
+    await settle()
+    s.app.stdin.write(ENTER)
+    await until(() => frame(s.app).includes('Markdown'))
+    await settle()
+    s.app.stdin.write(DOWN)
+    s.app.stdin.write(DOWN)
+    await settle()
+    s.app.stdin.write(ENTER)
+    await until(() => frame(s.app).includes('Save as'))
+    await settle()
+    s.app.stdin.write(ENTER)
+    await until(() => frame(s.app).includes('✓ talk.pdf'))
+    await until(() => frame(s.app).includes('Some characters have no font: Devanagari.'))
   }, 40_000)
 
   it('Word: Save as names it .docx, and the helper sets it as Word', async () => {

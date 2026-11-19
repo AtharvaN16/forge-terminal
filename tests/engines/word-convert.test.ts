@@ -49,6 +49,43 @@ describe('wordEngine.run — npm fallback', () => {
     expect(text).toContain('Hello from a docx.')
   })
 
+  it('says which characters it had no font for (QA round 2 A13)', async () => {
+    const dir = await makeTempDir()
+    const path = await makeDocx(dir, 'namaste.docx', ['Hello नमस्ते there.'])
+    const source = await probeWordDocument(path)
+    const result = await wordEngine.run(
+      {
+        op: 'convert',
+        sources: [source],
+        outputs: [join(dir, 'out.pdf')],
+        target: 'pdf',
+        options: { background: '#ffffff', keepMetadata: false },
+      },
+      () => {},
+    )
+    expect(result.warnings).toContainEqual({
+      code: 'missing-glyphs',
+      message: 'Some characters have no font: Devanagari.',
+    })
+  })
+
+  it('warns of nothing missing when every character was set', async () => {
+    const dir = await makeTempDir()
+    const path = await makeDocx(dir, 'plain.docx', ['Plain words.'])
+    const source = await probeWordDocument(path)
+    const result = await wordEngine.run(
+      {
+        op: 'convert',
+        sources: [source],
+        outputs: [join(dir, 'out.pdf')],
+        target: 'pdf',
+        options: { background: '#ffffff', keepMetadata: false },
+      },
+      () => {},
+    )
+    expect(result.warnings.map((w) => w.code)).not.toContain('missing-glyphs')
+  })
+
   it('converts doc to pdf', async (ctx) => {
     const dir = await makeTempDir()
     const path = await makeDoc(dir, 'legacy.doc', 'Hello from a legacy doc.')

@@ -463,7 +463,7 @@ export function PdfFlow({
     }
     // N at or past the page count makes one file: a copy, not a split.
     if (n >= doc.pages) {
-      setFieldError({ title: 'Too many pages', reason: 'That would make one file.' })
+      setFieldError({ title: 'Split makes one file', reason: 'Choose fewer pages per file.' })
       return
     }
     setFieldError(undefined)

@@ -4,7 +4,7 @@ import { expandTilde } from '../config/preferences.js'
 import { backgroundHex, parseColour } from '../core/colour/parse.js'
 import type { Rgb } from '../core/colour/space.js'
 import { parseAspect } from '../core/crop.js'
-import { badBackground, invalidArguments, invalidDpi } from '../core/errors.js'
+import { badBackground, invalidArguments, invalidDpi, noFilesGiven } from '../core/errors.js'
 import type { BoostScale } from '../core/extension-targets.js'
 import { removeBackgroundTargetRefusal } from '../core/extension-targets.js'
 import { formatById, formatsWithExtension } from '../core/formats.js'
@@ -514,10 +514,7 @@ function parseProbeArgs(argv: string[]): ProbeIntent {
     )
   }
   if (rest.length === 0) {
-    throw invalidArguments(
-      'No files given.',
-      'Name a file, for example: forge probe scan.pdf --json',
-    )
+    throw noFilesGiven('Pass a file, for example: forge probe scan.pdf --json')
   }
   return { kind: 'probe', inputs: rest }
 }
@@ -1130,15 +1127,12 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     if (boost !== undefined) doing.push('--boost')
     if (doing.length > 0) {
       throw invalidArguments(
-        `--preset already says what to do — leave out ${doing.join(' and ')}.`,
+        `--preset sets these options. Drop ${doing.join(' and ')}.`,
         'Run the preset alone, or change it from Done with → continue editing.',
       )
     }
     if (inputs.length === 0) {
-      throw invalidArguments(
-        'No files given.',
-        'Name a file, for example: forge photo.jpg --preset blog',
-      )
+      throw noFilesGiven('Pass a file, for example: forge photo.jpg --preset blog')
     }
     return {
       kind: 'preset',
@@ -1225,10 +1219,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
             ? { height: wholePixels('--height', opts.height) }
             : undefined
     if (inputs.length === 0) {
-      throw invalidArguments(
-        'No files given.',
-        'Name an image, for example: forge photo.jpg --resize 50%',
-      )
+      throw noFilesGiven('Pass an image, for example: forge photo.jpg --resize 50%')
     }
     const options: ConvertOptions = {
       background,
@@ -1272,10 +1263,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       )
     }
     if (inputs.length === 0) {
-      throw invalidArguments(
-        'No files given.',
-        `Name an image, for example: forge photo.jpg ${flag}`,
-      )
+      throw noFilesGiven(`Pass an image, for example: forge photo.jpg ${flag}`)
     }
     const target = opts.to ? parseTarget(String(opts.to)) : undefined
     if (extensionOp === 'remove-background' && target !== undefined) {
@@ -1308,10 +1296,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   if (chosen.length === 1) {
     const action = chosen[0] as (typeof chosen)[number]
     if (inputs.length === 0) {
-      throw invalidArguments(
-        'No files given.',
-        `Name a PDF, for example: forge doc.pdf --${action}`,
-      )
+      throw noFilesGiven(`Pass a PDF, for example: forge doc.pdf --${action}`)
     }
     if (opts.separate && action !== 'extract') {
       throw invalidArguments(`--separate only applies to --extract, not --${action}.`)
@@ -1344,7 +1329,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     if (action === 'rotate') {
       const deg = Number(opts.rotate)
       if (!Number.isInteger(deg) || deg % 90 !== 0 || deg === 0 || deg >= 360) {
-        throw invalidArguments(`--rotate takes a multiple of 90 below 360, not "${opts.rotate}".`)
+        throw invalidArguments(`--rotate takes a multiple of 90 below 360, not '${opts.rotate}'.`)
       }
       pageOp.rotate = deg
     }
@@ -1368,14 +1353,14 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
         const n = Number(every[1])
         if (!Number.isInteger(n) || n < 1) {
           throw invalidArguments(
-            `--split every=N takes a whole number of pages, at least 1, not "${every[1]}".`,
+            `--split every=N takes a whole number of pages, at least 1, not '${every[1]}'.`,
           )
         }
         pageOp.split = { mode: 'every-n', n }
       } else if (at?.[1]) {
         pageOp.split = { mode: 'points', after: at[1].split(',').map((s) => Number(s.trim())) }
       } else {
-        throw invalidArguments(`--split takes every-page, every=N or at=N,N — not "${raw}".`)
+        throw invalidArguments(`--split takes every-page, every=N or at=N,N — not '${raw}'.`)
       }
     }
 
@@ -1400,10 +1385,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
    */
   if (!opts.to && (opts.quality !== undefined || opts.maxSize !== undefined)) {
     if (inputs.length === 0) {
-      throw invalidArguments(
-        'No files given.',
-        'Name a file, for example: forge photo.jpg --max-size 500kb',
-      )
+      throw noFilesGiven('Pass a file, for example: forge photo.jpg --max-size 500kb')
     }
 
     const compressOptions: ConvertOptions = {
@@ -1459,10 +1441,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   }
 
   if (inputs.length === 0) {
-    throw invalidArguments(
-      'No files given.',
-      'Name a file, a folder or a glob, for example: forge photo.jpg --to webp',
-    )
+    throw noFilesGiven('Pass a file, a folder or a glob, for example: forge photo.jpg --to webp')
   }
 
   const options: ConvertOptions = {

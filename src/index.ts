@@ -4,7 +4,7 @@ import { parseArgs, subcommandHelp, wantsJson } from './cli/args.js'
 import type { BatchProgress } from './cli/execute.js'
 import { asForgeError, fatalLines, guardUnsettled } from './cli/fatal.js'
 import { type Spinner, startSpinner } from './cli/spinner.js'
-import { invalidArguments, isForgeError, renderError } from './core/errors.js'
+import { isForgeError, noFilesGiven, renderError } from './core/errors.js'
 import { abandonWork } from './core/in-flight.js'
 import { errorJson } from './core/report-data.js'
 import { sizeThreadpool } from './core/threads.js'
@@ -119,10 +119,7 @@ async function main(): Promise<void> {
       // --json asks for one document on stdout. The shell is the one thing that
       // cannot produce one, so a bare `forge --json` is a usage error.
       if (json) {
-        throw invalidArguments(
-          'No files given.',
-          'Name a file, for example: forge photo.jpg --to webp --json',
-        )
+        throw noFilesGiven('Pass a file, for example: forge photo.jpg --to webp --json')
       }
       if (!process.stdout.isTTY || !process.stdin.isTTY) {
         process.stderr.write(

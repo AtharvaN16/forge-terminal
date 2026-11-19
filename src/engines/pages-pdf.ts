@@ -34,6 +34,7 @@ import {
   scriptLabel,
   scriptOf,
 } from '../core/transcribe/scripts.js'
+import type { Warning } from '../core/types.js'
 import { loadPdfLib } from './libs.js'
 import {
   candidates,
@@ -685,6 +686,11 @@ export interface PdfOptions {
   paper?: Paper
   /** Told, once, the writing systems it had no font or no way to set (never called when there are none). */
   onMissing?: (scripts: string[]) => void
+}
+
+/** What `onMissing` was told, as the warning a result carries. */
+export function missingGlyphsWarning(scripts: string[]): Warning {
+  return { code: 'missing-glyphs', message: `Some characters have no font: ${scripts.join(', ')}.` }
 }
 
 export async function pagesPdf(doc: PageText, opts: PdfOptions): Promise<Buffer> {

@@ -187,7 +187,7 @@ describe('Fedora’s ffmpeg-free: no x264, no x265', () => {
   it('refuses HEVC before ffmpeg runs, naming libx265 and the fix', () => {
     const e = refusal(() => plan('hevc', {}, screen, 'linux', FEDORA))
     expect(e.code).toBe('encoder-missing')
-    expect(e.title).toBe("Your ffmpeg can't write HEVC")
+    expect(e.title).toBe('Your ffmpeg cannot write HEVC')
     expect(e.detail).toBe('HEVC needs an HEVC encoder: libx265. Your ffmpeg was built without it.')
     expect(e.short).toBe('Your ffmpeg has no HEVC encoder')
     expect(e.hint).toBe(

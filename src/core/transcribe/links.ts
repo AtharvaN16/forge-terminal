@@ -62,9 +62,9 @@ export function linkRefusal(link: Link | undefined): ForgeError | undefined {
     })
   }
   if (link?.kind === 'other') {
-    return linkUnavailable('This is not a YouTube video link.', undefined, {
-      hint: "Pass a file, or a YouTube video's link.",
-      shellHint: "Paste a file, or a YouTube video's link.",
+    return linkUnavailable('This is not a YouTube video.', undefined, {
+      hint: 'Pass a media file or a YouTube link.',
+      shellHint: 'Drop a media file or paste a YouTube link.',
     })
   }
   return undefined

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readLink } from '../../src/core/transcribe/links.js'
+import { linkRefusal, readLink } from '../../src/core/transcribe/links.js'
 
 const ID = 'jNQXAC9IVRw'
 const CANONICAL = `https://www.youtube.com/watch?v=${ID}`
@@ -62,5 +62,16 @@ describe('readLink', () => {
     ['youtube.com/watch'],
   ])('reads %s as a link to no video', (text) => {
     expect(readLink(text)).toEqual({ kind: 'other' })
+  })
+})
+
+describe('linkRefusal', () => {
+  it('a link to no YouTube video: what to pass instead, on each surface', () => {
+    expect(linkRefusal({ kind: 'other' })).toMatchObject({
+      title: 'Cannot transcribe this link',
+      detail: 'This is not a YouTube video.',
+      hint: 'Pass a media file or a YouTube link.',
+      shellHint: 'Drop a media file or paste a YouTube link.',
+    })
   })
 })
