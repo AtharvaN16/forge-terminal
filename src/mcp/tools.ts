@@ -41,6 +41,7 @@ import {
 } from '../core/report-data.js'
 import { DEFAULT_DETAIL } from '../core/transcribe/detail.js'
 import { readLink } from '../core/transcribe/links.js'
+import type { NotesSkipped } from '../core/transcribe/notes-languages.js'
 import { parseSize } from '../core/units.js'
 import { VERSION } from '../shell/theme.js'
 import { clipboardSupported, type Pasteboard, systemPasteboard } from '../utils/pasteboard.js'
@@ -593,7 +594,7 @@ export async function transcribeTool(
   }
   const out: string[] = []
   const err: string[] = []
-  let doc: { path: string; markdown: string } | undefined
+  let doc: { path: string; markdown: string; notesSkipped?: NotesSkipped } | undefined
   // The client's own stop, or the read's time running out.
   const stop = new AbortController()
   const onAbort = () => stop.abort(progress.signal?.reason)
@@ -638,7 +639,7 @@ export async function transcribeTool(
       .filter(Boolean)
       .join(' ')
   if (code !== 0 || doc === undefined) return textError(said(err) || 'Transcribe failed.')
-  const { path, markdown } = doc
+  const { path, markdown, notesSkipped } = doc
   const text =
     markdown.length > MAX_TEXT
       ? `${markdown.slice(0, MAX_TEXT)}\n\n[The rest is in ${path}]`
@@ -649,6 +650,8 @@ export async function transcribeTool(
       { type: 'resource_link', uri: pathToFileURL(path).href, name: basename(path) },
       { type: 'text', text },
     ],
+    // Notes asked for and not made: said, so an agent does not take the transcript for them.
+    ...(notesSkipped ? { structuredContent: { path, notes: null, notesSkipped } } : {}),
   }
 }
 

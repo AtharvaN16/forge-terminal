@@ -23,6 +23,7 @@ import {
   type Transcription,
   transcriptMarkdown,
 } from '../core/transcribe/markdown.js'
+import { type NotesSkipped, notesSpeak } from '../core/transcribe/notes-languages.js'
 import { OUTPUTS, type Output, outputExt } from '../core/transcribe/output.js'
 import { type PageSource, pageSource } from '../core/transcribe/page-source.js'
 import { hasText, pageMarkdown, pagePlain, pageText } from '../core/transcribe/page-text.js'
@@ -57,8 +58,11 @@ export interface TranscribeIo {
   onStart?: (job: 'read' | 'transcribe') => void
   /** How it ended, for the notice a long run posts (`core/finish-notice.ts`). */
   finished?: (run: Finished) => void
-  /** What was written, as Markdown whatever the format: for an agent to read (MCP). */
-  document?: (doc: { path: string; markdown: string }) => void
+  /**
+   * What was written, as Markdown whatever the format: for an agent to read
+   * (MCP). `notesSkipped` says why notes that were asked for are not in it.
+   */
+  document?: (doc: { path: string; markdown: string; notesSkipped?: NotesSkipped }) => void
 }
 
 /** `--format`, else `-o`'s extension when it is one transcribe writes, else Markdown. */
@@ -191,8 +195,12 @@ export async function runTranscribeCommand(
     if (status === undefined || !status.speech) {
       throw transcribeUnavailable(transcribeNeeds(process.platform, status?.missing))
     }
-    const notes = intent.notes && status.notes === 'available'
-    if (intent.notes && !notes) {
+    // Notes only for speech in a language they were checked in; any other gets the transcript.
+    const speaks = notesSpeak(status.locale)
+    const notes = intent.notes && status.notes === 'available' && speaks
+    let skipped: NotesSkipped | undefined =
+      !intent.notes || notes ? undefined : status.notes !== 'available' ? status.notes : 'language'
+    if (intent.notes && !notes && skipped !== 'language') {
       // Notes alone were the whole ask: a transcript would not be what they wanted.
       if (!intent.transcript) throw transcribeUnavailable(notesNeed(process.platform, status.notes))
       // Without Apple Intelligence at all (whisper) there are never notes, so `--to all`
@@ -240,12 +248,20 @@ export async function runTranscribeCommand(
     } finally {
       await fetched?.dispose()
     }
+    // The recogniser's own word for what it heard settles it, should it differ from the status's.
+    if (result.notes && !notesSpeak(result.locale)) {
+      const { notes: _, ...heard } = result
+      result = heard
+      skipped = 'language'
+    }
+    if (notes && !result.notes && skipped === undefined) skipped = 'too-short'
+    // Without notes the file is the transcript, whatever --to asked for.
     const md = transcriptMarkdown(result, origin, { transcript: intent.transcript })
     await writeAtomic(
       output,
       await renderTranscript(md, format, { signal: io.signal, lang: result.locale }),
     )
-    io.document?.({ path: output, markdown: md })
+    io.document?.({ path: output, markdown: md, ...(skipped ? { notesSkipped: skipped } : {}) })
     const n = result.notes?.parts.length
     const parts = n === undefined ? '' : ` · ${n} ${n === 1 ? 'part' : 'parts'}`
     io.out(

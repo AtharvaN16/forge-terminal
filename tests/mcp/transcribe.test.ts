@@ -167,6 +167,31 @@ describe('forge_transcribe', () => {
     expect(readdirSync(dir)).toEqual(['talk.mp4'])
   })
 
+  it('says notes were not made, and why, when the speech is in a language without them', async () => {
+    const fake = await fakeTranscribeHelper({
+      status: { lines: [{ ok: true, speech: true, locale: 'fr_FR', notes: 'available' }] },
+      run: { lines: [{ ...RESULT, locale: 'fr_FR' }] },
+    })
+    const { video, client: c } = await setUp()
+    process.env.FORGE_TRANSCRIBE_HELPER = fake.path
+    const result = await c.callTool({ name: 'forge_transcribe', arguments: { source: video } })
+    expect(result.isError).not.toBe(true)
+    expect(result.structuredContent).toEqual({
+      path: expect.stringMatching(/talk\.md$/),
+      notes: null,
+      notesSkipped: 'language',
+    })
+    // The transcript is still the answer.
+    const texts = (result.content as { type: string; text?: string }[]).map((x) => x.text ?? '')
+    expect(texts.some((t) => t.includes('Hello and welcome.'))).toBe(true)
+  })
+
+  it('adds no field when the notes are there', async () => {
+    const { video, client: c } = await setUp()
+    const result = await c.callTool({ name: 'forge_transcribe', arguments: { source: video } })
+    expect(result.structuredContent).toBeUndefined()
+  })
+
   it('refuses a relative path', async () => {
     const { client: c } = await setUp()
     const out = await call(c, 'forge_transcribe', { source: 'talk.mp4' })
