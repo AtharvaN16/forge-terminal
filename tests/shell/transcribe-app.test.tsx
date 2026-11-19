@@ -144,9 +144,7 @@ describe('transcribe on home', () => {
     app.stdin.write('5')
     await until(() => frame(app).includes('or a YouTube link'))
     const lines = frame(app).split('\n')
-    expect(lines.at(-1)).toMatch(
-      /^\s{1,6}Notes only in English\s+tab supported formats/,
-    )
+    expect(lines.at(-1)).toMatch(/^\s{1,6}Notes only in English\s+tab supported formats/)
     expect(lines.filter((l) => l.includes('English'))).toHaveLength(1)
   }, 30_000)
 
@@ -512,9 +510,7 @@ describe('the Format step', () => {
       const { app, fake } = await atFormat({ locales: LOCALES })
       const f = frame(app)
       expect(f).toMatch(/❯ Markdown\s+\.md\s+‹ English ›\s+default\s*$/m)
-      expect(f.split('\n').at(-1)).toMatch(
-        /↑↓ +choose +←→ +language +↵ +confirm/,
-      )
+      expect(f.split('\n').at(-1)).toMatch(/↑↓ +choose +←→ +language +↵ +confirm/)
       await finish(app)
       expect(await runArgv(fake.dir)).toEqual(['run', expect.any(String), '--notes'])
     }, 40_000)
