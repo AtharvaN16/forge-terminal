@@ -5,6 +5,7 @@ import { expandTilde, type Preferences } from '../../config/preferences.js'
 import { convertAction } from '../../core/actions/convert.js'
 import { destinationOption } from '../../core/actions/destination.js'
 import type { OptionSpec } from '../../core/actions/index.js'
+import { mergeAction } from '../../core/actions/merge.js'
 import {
   type BatchRow,
   batchRows,
@@ -13,7 +14,8 @@ import {
   planBatch,
   type Recipe,
 } from '../../core/batch.js'
-import type { PlanEvent } from '../../core/execute-jobs.js'
+import { isForgeError } from '../../core/errors.js'
+import { type PlanEvent, runPlan } from '../../core/execute-jobs.js'
 import { finishedOf } from '../../core/finish-notice.js'
 import {
   answerFor,
@@ -33,6 +35,7 @@ import {
   startWatch,
   type WatchSession,
 } from '../../core/watch-session.js'
+import { probe } from '../../engines/registry.js'
 import { displayName, displayPath } from '../../utils/display-path.js'
 import type { Trail } from '../bar-art.js'
 import { windowOver } from '../colour/system-art.js'
@@ -345,6 +348,14 @@ export function WatchFlow({
   const [stopping, setStopping] = useState(false)
   /** A folder, once what it held is done and the run was not stopped. */
   const [watching, setWatching] = useState(false)
+  /**
+   * Several pictures made into PDFs, one each (phase 4a spec §7): Done offers
+   * to merge them, y / n. `paths` are the PDFs in the order the files were
+   * given. A next step, never applied on its own.
+   */
+  const [merge, setMerge] = useState<MergeOffer | undefined>(undefined)
+  /** The offer's row and the blank above it come out of the list's room. */
+  const offerRows = merge ? 2 : 0
 
   // Stopped however the flow goes: ↵, ctrl-n, quitting.
   useEffect(
@@ -457,6 +468,27 @@ export function WatchFlow({
     void run(to, 'leave')
   }
 
+  /**
+   * y on the offer: the PDFs merged, in order, beside them — mergeAction
+   * names the file, and runPlan refuses a name already taken, as /pdf does.
+   */
+  const mergeMade = async (paths: string[]) => {
+    setMerge({ state: 'running', paths })
+    try {
+      const sources = await Promise.all(paths.map((p) => probe(p)))
+      const outcome = await runPlan(mergeAction.plan(sources, {}), { force: false })
+      const out = outcome.results[0]?.job.outputs[0]
+      const failed = outcome.refusals[0] ?? outcome.failures[0]
+      setMerge(
+        out
+          ? { state: 'done', paths, name: displayName(out) }
+          : { state: 'failed', paths, title: failed?.error.title ?? 'Merge failed' },
+      )
+    } catch (e) {
+      setMerge({ state: 'failed', paths, title: isForgeError(e) ? e.title : 'Merge failed' })
+    }
+  }
+
   /** Converts (or compresses) every file, lists what became of each, then watches a folder. */
   const run = async (to: string, existing: Existing) => {
     setStep('converting')
@@ -528,11 +560,23 @@ export function WatchFlow({
       ...batchRows(scan.sources, done).map((row) => rowOf(row, mode, at)),
     ])
     setWatching(watch && !done.outcome.cancelled)
+    // Several PDFs made from several files, not a watched folder: Done
+    // offers to make them one, in the order the files were given.
+    const made = new Map(
+      results.flatMap((r) =>
+        r.job.op === 'convert' && r.job.target === 'pdf' && r.job.outputs[0]
+          ? [[r.job.sources[0].path, r.job.outputs[0]] as const]
+          : [],
+      ),
+    )
+    const pdfs = scan.sources.flatMap((s) => made.get(s.path) ?? [])
+    const offer = !watch && pdfs.length > 1
+    setMerge(offer ? { state: 'asking', paths: pdfs } : undefined)
     // A batch's Done reads from the top, failures and all; a watched list
     // follows the newest at the bottom, where the eye is when a file lands.
     if (!watch || done.outcome.cancelled) {
       const listed = scan.failures.length + scan.sources.length
-      setBack(Math.max(0, listed - listRoom(avail)))
+      setBack(Math.max(0, listed - listRoom(avail - (offer ? 2 : 0))))
     }
     setStep('watching')
     // Stopped: nothing more is done, so a folder is not watched either.
@@ -1142,10 +1186,16 @@ export function WatchFlow({
       files={files}
       back={back}
       fresh={fresh}
-      avail={avail}
+      avail={avail - offerRows}
       width={width}
+      merge={merge}
+      onMerge={(yes) => {
+        if (merge?.state !== 'asking') return
+        if (yes) void mergeMade(merge.paths)
+        else setMerge(undefined)
+      }}
       onScroll={(d) => {
-        const room = listRoom(avail)
+        const room = listRoom(avail - offerRows)
         // Watched, one row is kept for "↓ 1 new"; a batch's Done keeps none.
         const most = Math.max(0, files.length - (watching ? room - 1 : room))
         setBack((b) => {
@@ -1186,6 +1236,8 @@ function Watching({
   onScroll,
   onClose,
   kind,
+  merge,
+  onMerge,
 }: {
   mode: BatchMode
   watching: boolean
@@ -1201,6 +1253,10 @@ function Watching({
   onClose: () => void
   /** The one kind a folder holds, to count it by its own name; a mixed folder counts files. */
   kind?: KindId | undefined
+  /** Done's offer to merge the PDFs it made, and where it has got to. */
+  merge?: MergeOffer | undefined
+  /** y (true) or n (false) on the offer. */
+  onMerge?: (yes: boolean) => void
 }) {
   const palette = useTheme()
   const moving = motionEnabled(palette.name)
@@ -1234,6 +1290,10 @@ function Watching({
       if (key.return) onClose()
       else if (input === 'o') void openPath(folder).catch(() => {})
     } else {
+      if (merge?.state === 'asking' && (input === 'y' || input === 'n')) {
+        onMerge?.(input === 'y')
+        return
+      }
       const home = doneList.length
       if (key.leftArrow || key.rightArrow) {
         setSel((at) => Math.max(0, Math.min(home, (at ?? home) + (key.rightArrow ? 1 : -1))))
@@ -1307,6 +1367,11 @@ function Watching({
   return (
     <Box flexDirection="column" flexGrow={1}>
       <Lines rows={bar} shift={false} />
+      {merge && !watching ? (
+        <Box marginTop={bar.length > 0 ? 1 : 0} flexDirection="column">
+          <Lines rows={[mergeRow(merge, palette, accent)]} shift={false} />
+        </Box>
+      ) : null}
       {watching ? (
         <Box marginTop={bar.length > 0 ? 1 : 0} flexDirection="column">
           <Lines
@@ -1369,4 +1434,33 @@ function Watching({
       )}
     </Box>
   )
+}
+
+/** Done's offer to merge the PDFs a batch made (phase 4a spec §7). */
+type MergeOffer =
+  | { state: 'asking' | 'running'; paths: string[] }
+  | { state: 'done'; paths: string[]; name: string }
+  | { state: 'failed'; paths: string[]; title: string }
+
+/** The offer as one row: the question and its keys, then what came of it. */
+function mergeRow(merge: MergeOffer, palette: ReturnType<typeof useTheme>, accent: string): Row {
+  const n = merge.paths.length
+  switch (merge.state) {
+    case 'asking':
+      return [
+        blank(3),
+        { text: `${n} separate PDFs. Merge them into one?`, fg: palette.fg },
+        { text: '   y / n', fg: palette.dim },
+      ]
+    case 'running':
+      return [blank(3), { text: `Merging ${n} PDFs…`, fg: palette.dim }]
+    case 'done':
+      return [
+        blank(3),
+        { text: `${SYMBOLS.ok} merged into `, fg: palette.fg },
+        { text: merge.name, fg: accent, bold: true },
+      ]
+    case 'failed':
+      return [blank(3), { text: `${SYMBOLS.fail} ${merge.title}`, fg: palette.fail }]
+  }
 }

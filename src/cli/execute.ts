@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname, resolve } from 'node:path'
 import {
   boostAction,
@@ -7,6 +6,7 @@ import {
 } from '../core/actions/extension.js'
 import { ACTIONS, compressAction, convertAction, unavailableReason } from '../core/actions/index.js'
 import { planMediaEdit } from '../core/actions/media.js'
+import { mergesToPdf } from '../core/actions/merge.js'
 import { planEdit } from '../core/actions/resize.js'
 import { everyNCuts, everyPageCuts } from '../core/actions/split.js'
 import { formatMatrix, rasterises } from '../core/capabilities.js'
@@ -17,6 +17,7 @@ import {
   invalidArguments,
   invalidSplitPoint,
   isForgeError,
+  nothingToSplit,
   unsupportedCompress,
   unsupportedOperation,
 } from '../core/errors.js'
@@ -49,7 +50,7 @@ import type {
   MediaOptions,
   SourceInfo,
 } from '../core/types.js'
-import { openPdf } from '../engines/pdfium.js'
+import { unlocks } from '../engines/pdfium.js'
 import type { ReadEvent, TranscribeEvent } from '../engines/transcribe.js'
 import { VERSION } from '../shell/theme.js'
 import { displayName } from '../utils/display-path.js'
@@ -207,7 +208,11 @@ function pageOpValues(intent: PageOpIntent, sources: SourceInfo[]): Record<strin
     throw invalidArguments('--split needs a mode: every-page, every=N or at=N,N.')
   }
   if (spec.mode === 'every-page') return { cuts: everyPageCuts(pageCount) }
-  if (spec.mode === 'every-n') return { cuts: everyNCuts(pageCount, spec.n) }
+  if (spec.mode === 'every-n') {
+    const cuts = everyNCuts(pageCount, spec.n)
+    if (cuts.length === 0 && doc) throw nothingToSplit(doc.path, pageCount)
+    return { cuts }
+  }
 
   // spec.mode === 'points' — validated here, the same way parseRanges
   // validates ranges: out of bounds is an error naming the page count, never
@@ -296,31 +301,18 @@ async function buildRasterJob(
     if (password === undefined) {
       return { failure: { path: source.path, error: encryptedSource(source.path) } }
     }
-    let doc: Awaited<ReturnType<typeof openPdf>>
-    try {
-      doc = await openPdf(await readFile(source.path), password)
-    } catch {
-      // Any failure here becomes "wrong password", not just PDFium's own
-      // PASSWORD error code — deliberately: gating this whole block on
-      // `source.encrypted` already means a wrong password is overwhelmingly
-      // the real cause, and the alternative (a genuinely malformed encrypted
-      // PDF failing for some other reason) still gets a sensible message
-      // rather than a raw parse error. Also discards whatever pdfium threw
-      // rather than attaching it as `cause`: invariant 8 forbids the
-      // attempted password from surfacing, and re-wrapping a message that
-      // might echo caller input is a needless way to risk that. The existing
-      // encrypted-source error already says what to do differently.
+    // Any failure to open becomes "wrong password", not just PDFium's own
+    // PASSWORD error code — deliberately: gating this whole block on
+    // `source.encrypted` already means a wrong password is overwhelmingly
+    // the real cause, and a genuinely malformed encrypted PDF still gets a
+    // sensible message rather than a raw parse error. `unlocks` drops
+    // whatever pdfium threw (invariant 8); the encrypted-source error
+    // already says what to do differently.
+    if (!(await unlocks(source.path, password))) {
       return {
         failure: { path: source.path, error: encryptedSource(source.path, { attempted: true }) },
       }
     }
-    // Outside the catch above, deliberately: this document only exists to
-    // check the password, not to render anything, and the engine opens its
-    // own copy below — so it is freed immediately (skipping it leaks a wasm
-    // page buffer per encrypted file, which adds up on a long scan). A
-    // failure *here* is not a wrong password, and reporting it as one would
-    // send the user to re-type a password that was in fact correct.
-    doc.destroy()
   }
 
   let planned: Job[]
@@ -436,8 +428,15 @@ async function runPageOp(intent: PageOpIntent, opts: ExecuteOptions): Promise<Ru
    * different file (spec §3.4).
    */
   const first = resolved.sources[0]?.path ?? ''
-  if (!action.appliesTo(resolved.sources)) {
-    const reason = unavailableReason(action, resolved.sources) ?? 'not available for these files'
+  // --merge takes pictures as well as PDFs, a page each; the hub's Merge
+  // does not (see `mergesToPdf`).
+  const merging = intent.action === 'merge'
+  if (merging ? !mergesToPdf(resolved.sources) : !action.appliesTo(resolved.sources)) {
+    const reason = merging
+      ? resolved.sources.length < 2
+        ? 'needs 2+ files'
+        : 'PDFs and images only'
+      : (unavailableReason(action, resolved.sources) ?? 'not available for these files')
     return nothingRan('pageop', [
       ...resolved.failures,
       { path: first, error: unsupportedOperation(intent.action, reason) },

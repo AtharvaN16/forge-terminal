@@ -165,6 +165,12 @@ interface PromptProps {
    */
   keepOnSubmit?: boolean
   /**
+   * A password: each character drawn as `•`, and nothing it removes goes on
+   * the clipboard (the kill commands below copy otherwise). Invariant 8 — a
+   * password never surfaces.
+   */
+  mask?: boolean
+  /**
    * Skips this component's own `unescapePath` call, handing `onSubmit` the
    * buffer exactly as typed or pasted.
    *
@@ -247,6 +253,7 @@ export function Prompt({
   disableSubmit = false,
   intercept,
   keepOnSubmit = false,
+  mask = false,
   suffix = '',
   after: trailing,
   hint,
@@ -317,6 +324,10 @@ export function Prompt({
   const anchorRef = useRef<number | null>(null)
 
   const chars = () => Array.from(valueRef.current)
+  /** What a kill command removed, onto the clipboard — never a password's. */
+  const kill = (removed: string) => {
+    if (!mask) copy(removed)
+  }
   const caret = () => Math.min(Math.max(caretRef.current, 0), chars().length)
 
   /** The selected span as a half-open range, or null when nothing is selected. */
@@ -456,7 +467,7 @@ export function Prompt({
       if (key.super && key.backspace) {
         const c = chars()
         const at = caret()
-        copy(c.slice(0, at).join(''))
+        kill(c.slice(0, at).join(''))
         commit(c.slice(at).join(''), 0)
         return
       }
@@ -464,7 +475,7 @@ export function Prompt({
       if (key.super && key.delete) {
         const c = chars()
         const at = caret()
-        copy(c.slice(at).join(''))
+        kill(c.slice(at).join(''))
         commit(c.slice(0, at).join(''), at)
         return
       }
@@ -489,7 +500,7 @@ export function Prompt({
       // Ctrl+X — cut the selection.
       if (key.ctrl && input === 'x') {
         const cut = deleteSelection()
-        if (cut !== null) copy(cut)
+        if (cut !== null) kill(cut)
         return
       }
 
@@ -514,7 +525,7 @@ export function Prompt({
       if (key.ctrl && input === 'u') {
         const c = chars()
         const at = caret()
-        copy(c.slice(0, at).join(''))
+        kill(c.slice(0, at).join(''))
         commit(c.slice(at).join(''), 0)
         return
       }
@@ -523,7 +534,7 @@ export function Prompt({
       if (key.ctrl && input === 'k') {
         const c = chars()
         const at = caret()
-        copy(c.slice(at).join(''))
+        kill(c.slice(at).join(''))
         commit(c.slice(0, at).join(''), at)
         return
       }
@@ -533,13 +544,13 @@ export function Prompt({
       if ((key.meta && key.backspace) || (key.ctrl && input === 'w')) {
         const cut = deleteSelection()
         if (cut !== null) {
-          copy(cut)
+          kill(cut)
           return
         }
         const c = chars()
         const at = caret()
         const i = wordBack(c, at)
-        copy(c.slice(i, at).join(''))
+        kill(c.slice(i, at).join(''))
         commit([...c.slice(0, i), ...c.slice(at)].join(''), i)
         return
       }
@@ -674,7 +685,11 @@ export function Prompt({
 
         if (breakIndex !== -1) {
           const next = [...c.slice(0, at), ...input.slice(0, breakIndex), ...c.slice(at)].join('')
+          // Kept text goes into the field first, so the change it reports
+          // lands before the submit, not after a refusal the submit raises.
+          if (keepOnSubmit) commit(next, at + breakIndex)
           onSubmit(rawOnSubmit ? next : unescapePath(next))
+          if (keepOnSubmit) return
           valueRef.current = ''
           caretRef.current = 0
           onChange('')
@@ -690,7 +705,7 @@ export function Prompt({
     { isActive, pastes: true },
   )
 
-  const cells = Array.from(value)
+  const cells = mask ? Array.from(value, () => '•') : Array.from(value)
   const at = Math.min(Math.max(caretRef.current, 0), cells.length)
 
   /**

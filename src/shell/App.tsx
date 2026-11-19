@@ -79,7 +79,7 @@ import { describeSize, formatBytes, parseSize } from '../core/units.js'
 import { checkWriteSafety } from '../core/write-safety.js'
 import { encodeToBuffer, type ImageMeasure } from '../engines/image.js'
 import { encodeRefusal } from '../engines/media.js'
-import { pdfiumEngine } from '../engines/pdfium.js'
+import { pdfiumEngine, unlocks } from '../engines/pdfium.js'
 import { probe } from '../engines/registry.js'
 import { type FetchedSound, fetchSound, ytDlpMissing } from '../engines/youtube.js'
 import type { ExtensionId } from '../extensions/catalog.js'
@@ -112,6 +112,7 @@ import { ErrorLine } from './components/ErrorLine.js'
 import { ErrorPanel } from './components/ErrorPanel.js'
 import { ExactSizeStep } from './components/ExactSizeStep.js'
 import { FfmpegStep } from './components/FfmpegStep.js'
+import { FilledField } from './components/FilledField.js'
 import { HeaderBar, isWorking } from './components/HeaderBar.js'
 import { HintBar } from './components/HintBar.js'
 import { Home, homeKeys, homeNoteRoom, Runs } from './components/Home.js'
@@ -1246,7 +1247,30 @@ export function App({
    * preview, and so on. `?? null` keeps the exact `SourceInfo | null` shape
    * this used to be, so none of that logic has to change.
    */
+  /**
+   * A locked PDF's password, once it has opened the file (QA 05 #1). Held
+   * in memory for that one file and handed to its convert job, never shown,
+   * logged or saved (invariant 8). `unlockedPath` is the render-time half:
+   * which file the target step no longer asks about.
+   */
+  const unlocked = useRef<{ path: string; password: string } | undefined>(undefined)
+  const [unlockedPath, setUnlockedPath] = useState<string | undefined>(undefined)
+  /** What is typed into the password field, apart from `text`, so it reaches nothing else. */
+  const [passwordText, setPasswordText] = useState('')
+  const [passwordWrong, setPasswordWrong] = useState(false)
   const source: SourceInfo | null = stage.sources[0] ?? null
+  /** A locked PDF on the target step that has not yet been opened: the password comes first. */
+  const lockedSource = source?.kind === 'document' && source.encrypted ? source : undefined
+  const needsPassword = lockedSource !== undefined && unlockedPath !== lockedSource.path
+  // Another file staged, or none: the password was for the one before.
+  useEffect(() => {
+    if (unlocked.current && unlocked.current.path !== source?.path) {
+      unlocked.current = undefined
+      setUnlockedPath(undefined)
+    }
+    setPasswordText('')
+    setPasswordWrong(false)
+  }, [source?.path])
   /** The units a target size is offered in: a video's or sound file's own (B never). */
   const unitsHere: readonly SizeUnit[] =
     source?.kind === 'media' ? sizeUnitsFor(source) : SIZE_UNIT_IDS
@@ -1916,7 +1940,7 @@ export function App({
     (_input, key) => {
       if (key.tab) setTargetTab((t) => (t === 'formats' ? 'presets' : 'formats'))
     },
-    { isActive: step === 'target' && fitting.length > 0 },
+    { isActive: step === 'target' && fitting.length > 0 && !needsPassword },
   )
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new stage opens on Formats, the window shut
   useEffect(() => {
@@ -3473,6 +3497,50 @@ export function App({
     setStep('idle')
   }
 
+  /**
+   * The password field's ↵: opens the locked PDF with what was typed. Right,
+   * and the target step shows; wrong, and the field empties with one row
+   * saying so. Nothing typed is no attempt at all.
+   */
+  const submitPassword = (typed: string) => {
+    if (!lockedSource || typed === '') return
+    const path = lockedSource.path
+    unlocks(path, typed)
+      .then((ok) => {
+        if (!ok) {
+          setPasswordWrong(true)
+          return
+        }
+        unlocked.current = { path, password: typed }
+        setPasswordWrong(false)
+        setUnlockedPath(path)
+      })
+      .catch(showError)
+  }
+
+  // esc: `Prompt` clears what was typed first; on an empty field it goes
+  // where esc on "Convert to" goes for a document.
+  useKeys(
+    (_input, key) => {
+      if (!key.escape) return
+      if (fromPdfHub) backToPdfHub()
+      else backToPromptKeepingStage()
+    },
+    { isActive: step === 'target' && needsPassword && passwordText === '' },
+  )
+
+  /** The password, into the convert jobs for the file it opened — the CLI does the same (`buildRasterJob`). */
+  const withPassword = (jobs: Job[]): Job[] => {
+    const held = unlocked.current
+    if (!held) return jobs
+    for (const job of jobs) {
+      if (job.op === 'convert' && job.sources[0]?.path === held.path) {
+        job.options.password = held.password
+      }
+    }
+    return jobs
+  }
+
   const chooseTarget = (currentSource: SourceInfo, target: string) => {
     if (currentSource.kind === 'media' && !currentSource.facts) {
       refuseFile(ffmpegMissing(currentSource.path), currentSource.path)
@@ -3734,7 +3802,7 @@ export function App({
    */
   const confirmDocumentConversion = (destination: string) => {
     if (!source) return
-    void handlePdfDone(action.plan([source], { ...values, destination }), {
+    void handlePdfDone(withPassword(action.plan([source], { ...values, destination })), {
       cancelTo: 'save-as',
     })
   }
@@ -5083,7 +5151,8 @@ export function App({
         : source
           ? displayName(source.path)
           : undefined
-    return trailFor({ mode, step: at, answers: trailAnswers(), waiting, verb: work?.verb })
+    const screen = at === 'target' && needsPassword ? 'password' : at
+    return trailFor({ mode, step: screen, answers: trailAnswers(), waiting, verb: work?.verb })
   }
 
   /**
@@ -5386,8 +5455,49 @@ export function App({
               />
             ) : null}
 
+            {step === 'target' && lockedSource && needsPassword ? (
+              <Box flexDirection="column" flexGrow={1}>
+                <StepTitle
+                  mode={mode}
+                  title="Password"
+                  aside={displayName(lockedSource.path)}
+                  width={width}
+                />
+                <FilledField
+                  value={passwordText}
+                  onChange={(next) => {
+                    setPasswordText(next)
+                    if (next !== '') setPasswordWrong(false)
+                  }}
+                  onSubmit={submitPassword}
+                  placeholder=""
+                  isActive
+                  mask
+                  width={width}
+                />
+                {passwordWrong ? (
+                  <Box flexDirection="column">
+                    <Text> </Text>
+                    <ErrorLine
+                      title="Wrong password"
+                      reason="That password didn't open it."
+                      width={Math.max(8, width - 2 * HOME_MARGIN)}
+                    />
+                  </Box>
+                ) : null}
+                <HintBar
+                  width={width}
+                  pairs={[
+                    ['↵', 'confirm'],
+                    ['esc', 'back'],
+                  ]}
+                />
+              </Box>
+            ) : null}
+
             {step === 'target' &&
             source &&
+            !needsPassword &&
             !(source.kind === 'media' && hasPicture(source)) &&
             targetSpec?.kind === 'select' ? (
               <Box flexDirection="column" flexGrow={1}>

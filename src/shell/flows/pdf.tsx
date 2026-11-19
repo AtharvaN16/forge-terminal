@@ -56,11 +56,21 @@ const HUB_HANDOFFS: { id: PdfHandoff; action: Action }[] = [
 ]
 
 /**
+ * A password-protected PDF opens only for its pages to be rendered — Convert,
+ * which asks for the password first. Every page operation and Compress has
+ * to read and rewrite it, which Forge cannot do (phase 4a spec, Amendment 1),
+ * so the hub dims them up front rather than failing after the questions.
+ */
+const isLocked = (s: SourceInfo): boolean => s.kind === 'document' && s.encrypted
+const LOCKED = 'password-protected'
+
+/**
  * Why a hand-off row is dimmed: compress needs images to re-encode. Both
  * modes take several PDFs as one batch, so compress needs them in one of them.
  */
 function handoffReason(id: PdfHandoff, sources: SourceInfo[]): string | undefined {
   if (id !== 'compress') return undefined
+  if (sources.some(isLocked)) return LOCKED
   return sources.some((s) => compressAction.appliesTo([s])) ? undefined : 'no images to shrink'
 }
 
@@ -198,9 +208,9 @@ export function PdfFlow({
   const [fieldError, setFieldError] = useState<Refusal | undefined>(undefined)
   const [pagesError, setPagesError] = useState<Refusal | undefined>(undefined)
   /**
-   * The field's text changes. The submit that raised a refusal empties the
-   * field, so the row outlives that and goes with the next change: typing
-   * makes it stale (as the size field's row does).
+   * The field's text changes. A refused submit leaves its text in the field
+   * to be fixed, and the row goes with the next change: typing makes it
+   * stale (as the size field's row does).
    */
   const typeText = (next: string) => {
     setText(next)
@@ -264,11 +274,12 @@ export function PdfFlow({
   const hubItems: Choice[] = [
     ...HUB_ACTIONS.map((a) => {
       const applies = a.appliesTo(stage.sources)
+      const locked = applies && stage.sources.some(isLocked)
       return {
         value: a.id,
         label: a.label,
-        hint: applies ? a.hint : unavailableReason(a, stage.sources),
-        disabled: !applies,
+        hint: locked ? LOCKED : applies ? a.hint : unavailableReason(a, stage.sources),
+        disabled: !applies || locked,
       }
     }),
     // A gap sets the two mode shortcuts apart from the page operations, as the
@@ -439,11 +450,20 @@ export function PdfFlow({
   const submitSplitN = (raw: string) => {
     if (!doc) return
     const n = Number(raw.trim())
-    if (!Number.isInteger(n) || n < 1) {
+    if (!Number.isInteger(n)) {
       setFieldError({
         title: 'Not a number',
         reason: `${raw.trim() || 'that'} is not a whole number of pages.`,
       })
+      return
+    }
+    if (n < 1) {
+      setFieldError({ title: 'Too few pages', reason: 'Use 1 or more.' })
+      return
+    }
+    // N at or past the page count makes one file: a copy, not a split.
+    if (n >= doc.pages) {
+      setFieldError({ title: 'Too many pages', reason: 'That would make one file.' })
       return
     }
     setFieldError(undefined)
@@ -452,6 +472,11 @@ export function PdfFlow({
   }
 
   const submitSplitCuts = (cuts: number[]) => {
+    if (cuts.length === 0) {
+      setPagesError({ title: 'No cuts', reason: 'Place at least one cut.' })
+      return
+    }
+    setPagesError(undefined)
     setValues((v) => ({ ...v, cuts }))
     setStep('confirm')
   }
@@ -614,6 +639,7 @@ export function PdfFlow({
             placeholder={placeholder}
             isActive
             width={width}
+            keepOnSubmit
           />
           {pagesError ? <Refused refusal={pagesError} width={width} /> : null}
           <HintBar
@@ -674,6 +700,7 @@ export function PdfFlow({
           placeholder={spec.placeholder}
           isActive
           width={width}
+          keepOnSubmit
         />
         {fieldError ? <Refused refusal={fieldError} width={width} /> : null}
         <HintBar
@@ -782,6 +809,7 @@ export function PdfFlow({
             placeholder={doc ? String(Math.min(10, doc.pages)) : '10'}
             isActive
             width={width}
+            keepOnSubmit
             after={
               splitParts !== undefined ? (
                 <Text color={colourProp(palette.border)}>
@@ -812,10 +840,14 @@ export function PdfFlow({
             selected={[]}
             cuts={numberArray(values.cuts)}
             onSubmit={submitSplitCuts}
-            onCancel={() => setStep('options')}
+            onCancel={() => {
+              setPagesError(undefined)
+              setStep('options')
+            }}
             width={width}
             height={height}
           />
+          {pagesError ? <Refused refusal={pagesError} width={width} /> : null}
           <HintBar
             width={width}
             pairs={[

@@ -802,6 +802,20 @@ export function emptySelection(detail: string): ForgeError {
 }
 
 /**
+ * `--split every=N` with N at or past the page count has no cut to make: it
+ * would write the whole document again as one file, which is a copy, not a
+ * split (QA 05 #12). Refused as a bad argument, as `every=0` is.
+ */
+export function nothingToSplit(path: string, pageCount: number): ForgeError {
+  return new ForgeError({
+    code: 'invalid-arguments',
+    title: 'Nothing to split',
+    detail: `${displayName(path)} has ${pageCount} pages, so that would make one file.`,
+    hint: `Use every=N with N below ${pageCount}.`,
+  })
+}
+
+/**
  * `--dpi` and the shell's resolution picker both funnel here. The bounds
  * are measured, not arbitrary: below 36 the render is illegible, and 600 on
  * a several-hundred-page scan is tens of gigabytes of PNG and minutes of

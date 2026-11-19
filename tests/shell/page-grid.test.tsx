@@ -21,6 +21,7 @@ const ESC = String.fromCharCode(27)
 const RIGHT = `${ESC}[C`
 const LEFT = `${ESC}[D`
 const DOWN = `${ESC}[B`
+const UP = `${ESC}[A`
 const ENTER = String.fromCharCode(13)
 const SPACE = ' '
 const PGDN = `${ESC}[6~`
@@ -326,6 +327,76 @@ describe('PageGrid keyboard interaction', () => {
     stdin.write(PGUP)
     await settle()
     expect(lastFrame()).toContain('pages 1–35 of 248')
+  })
+
+  // QA 05 #2: on a document that does not fit, the arrows stopped at the
+  // screen's last cell, and the rest was only reachable with PageDown —
+  // which the key row never names and a Mac laptop has no key for.
+  describe('arrows scroll past the visible screen', () => {
+    const big = { ...base, pageCount: 248 } // 35 a screen: 5 rows of 7
+
+    it('down off the last row opens the next screen, in the same column', async () => {
+      const onSubmit = vi.fn()
+      const { stdin, lastFrame } = render(
+        createElement(PageGrid, { ...big, mode: 'cell', onSubmit } as never),
+      )
+      await press(stdin, RIGHT + DOWN + DOWN + DOWN + DOWN + DOWN)
+      expect(lastFrame()).toContain('pages 36–70 of 248')
+      await press(stdin, SPACE, ENTER)
+      expect(onSubmit).toHaveBeenCalledWith([36])
+    })
+
+    it('up off the first row goes back to the previous screen', async () => {
+      const onSubmit = vi.fn()
+      const { stdin, lastFrame } = render(
+        createElement(PageGrid, { ...big, mode: 'cell', onSubmit } as never),
+      )
+      await press(stdin, DOWN + DOWN + DOWN + DOWN + DOWN + UP)
+      expect(lastFrame()).toContain('pages 1–35 of 248')
+      await press(stdin, SPACE, ENTER)
+      expect(onSubmit).toHaveBeenCalledWith([28])
+    })
+
+    it('right walks through every page, row by row and on to the next screen', async () => {
+      const onSubmit = vi.fn()
+      const { stdin, lastFrame } = render(
+        createElement(PageGrid, { ...big, mode: 'cell', onSubmit } as never),
+      )
+      await press(stdin, RIGHT.repeat(35))
+      expect(lastFrame()).toContain('pages 36–70 of 248')
+      await press(stdin, SPACE, ENTER)
+      expect(onSubmit).toHaveBeenCalledWith([35])
+    })
+
+    it('left from the first page of a screen lands on the last page of the one before', async () => {
+      const onSubmit = vi.fn()
+      const { stdin, lastFrame } = render(
+        createElement(PageGrid, { ...big, mode: 'cell', onSubmit } as never),
+      )
+      await press(stdin, RIGHT.repeat(35) + LEFT)
+      expect(lastFrame()).toContain('pages 1–35 of 248')
+      await press(stdin, SPACE, ENTER)
+      expect(onSubmit).toHaveBeenCalledWith([34])
+    })
+
+    it('reaches the last page of the document by arrows alone', async () => {
+      const onSubmit = vi.fn()
+      const { stdin } = render(createElement(PageGrid, { ...big, mode: 'cell', onSubmit } as never))
+      await press(stdin, DOWN.repeat(60) + RIGHT.repeat(10))
+      await press(stdin, SPACE, ENTER)
+      expect(onSubmit).toHaveBeenCalledWith([247])
+    })
+
+    it('in gap mode, right crosses the screen boundary to the next cut point', async () => {
+      const onSubmit = vi.fn()
+      const { stdin, lastFrame } = render(
+        createElement(PageGrid, { ...big, mode: 'gap', onSubmit } as never),
+      )
+      await press(stdin, RIGHT.repeat(35))
+      expect(lastFrame()).toContain('pages 36–70 of 248')
+      await press(stdin, SPACE, ENTER)
+      expect(onSubmit).toHaveBeenCalledWith([35])
+    })
   })
 
   it('r and g call onToggleView and otherwise do nothing on their own', async () => {

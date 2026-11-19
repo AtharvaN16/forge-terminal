@@ -1023,7 +1023,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     .option('--concurrency <n>', 'how many files to convert at once')
     .option('--debug', 'show underlying errors', false)
     .option('--formats', 'list supported formats', false)
-    .option('--merge', 'combine several PDFs into one')
+    .option('--merge', 'combine several PDFs or images into one')
     .option('--split <mode>', 'every-page | every=N | at=N,N')
     .option('--extract <pages>', 'keep only these pages, e.g. 3-7,12')
     .option('--delete <pages>', 'drop these pages')

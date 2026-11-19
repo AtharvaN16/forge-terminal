@@ -36,6 +36,26 @@ export async function openPdf(bytes: Uint8Array, password?: string): Promise<PDF
 }
 
 /**
+ * Whether `password` opens this encrypted PDF. The one check both front ends
+ * make before planning a rasterisation: the CLI after its prompt or
+ * --password-stdin, the shell after its password field.
+ *
+ * Any failure to open counts as a wrong password, and whatever pdfium threw
+ * is dropped rather than passed on: invariant 8 — the attempt must not
+ * surface. The document is freed at once; it only existed to check.
+ */
+export async function unlocks(path: string, password: string): Promise<boolean> {
+  let doc: PDFiumDocument
+  try {
+    doc = await openPdf(await readFile(path), password)
+  } catch {
+    return false
+  }
+  doc.destroy()
+  return true
+}
+
+/**
  * The text of every page, in page order, one string per page, with pdfium's
  * own `\r\n` line breaks (word.ts's `splitParagraphs` already splits on them).
  *

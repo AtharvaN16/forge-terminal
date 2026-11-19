@@ -88,7 +88,8 @@ interface PageGridProps {
  * columns line up with gaps this way too — column `c` in gap mode is always
  * "the gap after cell `c`" — so right-arrow off a row's last gap and
  * left-arrow off a row's first gap simply continue into the neighbouring
- * row rather than clamping, the one place this component's cursor wraps.
+ * row rather than clamping. Cell mode wraps the same way, and every arrow
+ * carries on onto the next or previous screen of a long document.
  */
 export function PageGrid({
   mode,
@@ -170,25 +171,46 @@ export function PageGrid({
     setCursor(next)
   }
 
-  const setCursorTo = (next: Cursor) => {
+  /** Moves the cursor, onto another screen if it is not the one showing. */
+  const setCursorTo = (next: Cursor, s: number = screenRef.current) => {
+    if (s !== screenRef.current) {
+      screenRef.current = s
+      setScreen(s)
+    }
     cursorRef.current = next
     setCursor(next)
   }
 
   /**
-   * Left/right in gap mode continue into the neighbouring row rather than
-   * clamping at the row's edge — otherwise the trailing gap at the end of a
-   * row (the row-boundary cut point) would be a dead end you could reach
-   * but never leave, and the gap at the start of the next row would be
-   * unreachable by arrow key at all. Cell mode keeps the plain clamp: every
-   * cell already has its own reachable cursor stop, so there is nothing a
-   * wrap would add.
+   * ↑ and ↓ off the screen's top or bottom row open the screen before or
+   * after, in the same column (clamped to a short row). Without this a
+   * document longer than one screen could only be paged with PageUp and
+   * PageDown, which the key row does not name and a Mac laptop has no key
+   * for (QA 05 #2).
    */
-  const stepRight = () => {
-    if (mode !== 'gap') {
-      moveCursor(0, 1)
+  const stepVertical = (dRow: number) => {
+    const { row, col } = cursorRef.current
+    const s = screenRef.current
+    if (dRow > 0 && row >= rowsInScreen(s) - 1) {
+      if (s < totalScreens - 1) setCursorTo(clampCursor(0, col, s + 1), s + 1)
       return
     }
+    if (dRow < 0 && row <= 0) {
+      if (s > 0) setCursorTo(clampCursor(rowsInScreen(s - 1) - 1, col, s - 1), s - 1)
+      return
+    }
+    moveCursor(dRow, 0)
+  }
+
+  /**
+   * ← and → walk the stops in reading order: off a row's end onto the next
+   * row, and off the screen's last stop onto the next screen — the same in
+   * both modes, so every page and every cut point is reachable by arrows
+   * alone. In gap mode this is also what makes a row's trailing gap (the
+   * row-boundary cut point) a stop you can leave again, rather than a dead
+   * end.
+   */
+  const stepRight = () => {
     const { row, col } = cursorRef.current
     const s = screenRef.current
     if (col < maxCol(row, s)) {
@@ -196,13 +218,10 @@ export function PageGrid({
       return
     }
     if (row < rowsInScreen(s) - 1) setCursorTo({ row: row + 1, col: 0 })
+    else if (s < totalScreens - 1) setCursorTo({ row: 0, col: 0 }, s + 1)
   }
 
   const stepLeft = () => {
-    if (mode !== 'gap') {
-      moveCursor(0, -1)
-      return
-    }
     const { row, col } = cursorRef.current
     const s = screenRef.current
     if (col > 0) {
@@ -210,6 +229,10 @@ export function PageGrid({
       return
     }
     if (row > 0) setCursorTo({ row: row - 1, col: maxCol(row - 1, s) })
+    else if (s > 0) {
+      const last = rowsInScreen(s - 1) - 1
+      setCursorTo({ row: last, col: maxCol(last, s - 1) }, s - 1)
+    }
   }
 
   const goToScreen = (s: number) => {
@@ -270,8 +293,8 @@ export function PageGrid({
   useKeys((input, key) => {
     if (key.leftArrow) stepLeft()
     if (key.rightArrow) stepRight()
-    if (key.upArrow) moveCursor(-1, 0)
-    if (key.downArrow) moveCursor(1, 0)
+    if (key.upArrow) stepVertical(-1)
+    if (key.downArrow) stepVertical(1)
     if (input === ' ') toggleCurrent()
     if (input === 'a') toggleAll()
     if ((input === 'r' || input === 'g') && onToggleView) {

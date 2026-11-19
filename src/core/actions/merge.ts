@@ -27,3 +27,13 @@ export const mergeAction: Action = {
     return [{ op: 'merge', sources, outputs: [output] }]
   },
 }
+
+/**
+ * What `--merge` takes: two or more files, each a PDF or a picture, a
+ * picture becoming one page (QA 05 #3). The hub's Merge stays PDFs only
+ * (`mergeAction.appliesTo`); pictures reach one PDF in the app by the offer
+ * after a batch converts them (phase 4a spec §7).
+ */
+export const mergesToPdf = (sources: SourceInfo[]): boolean =>
+  sources.length >= 2 &&
+  sources.every((s) => s.kind === 'image' || (s.kind === 'document' && s.format === 'pdf'))
