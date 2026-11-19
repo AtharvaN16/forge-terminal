@@ -171,4 +171,27 @@ describe('resize and trim', () => {
     expect((await measureImage(uniform)).trimmed).toBe('nothing')
     expect((await measureImage(gif)).trimmed).toBe('animated')
   })
+
+  it('has nothing to trim under 3×3, which Sharp cannot trim (QA 04 #4)', async () => {
+    for (const [w, h] of [
+      [1, 1],
+      [2, 5],
+    ] as const) {
+      const name = `tiny-${w}x${h}.png`
+      await sharp({ create: { width: w, height: h, channels: 3, background: '#ff8800' } })
+        .png()
+        .toFile(join(dir, name))
+      const tiny = (await probe(join(dir, name))) as ImageInfo
+      expect((await measureImage(tiny)).trimmed).toBe('nothing')
+      expect(await codeOf(convert(tiny, `trim-${name}`, 'png', { trim: true }))).toBe(
+        'nothing-to-trim',
+      )
+      // With a resize it is resized only, not failed.
+      const { result } = await convert(tiny, `half-${name}`, 'png', {
+        trim: true,
+        resize: { percent: 200 },
+      })
+      expect(result.warnings.map((x) => x.code)).toEqual(['nothing-trimmed'])
+    }
+  })
 })

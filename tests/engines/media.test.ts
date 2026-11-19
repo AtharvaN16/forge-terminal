@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { copyFileSync, existsSync } from 'node:fs'
 import { readdir, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -263,5 +263,33 @@ describe.skipIf(!ffmpegHere)('review fixes, for real', () => {
     const result = await videoEngine.run(j, () => {})
     expect(result.warnings.map((w) => w.code)).toContain('media-cut-keyframe')
     expect((await probeMedia(j.outputs[0])).duration).toBeGreaterThan(3)
+  }, 60_000)
+
+  it('refuses to clean up or even out the sound of a silent video, saying why (QA 04 #5)', async () => {
+    const clip = await makeClip({ seconds: 1, audio: false, ext: 'mp4' })
+    const source = (await videoEngine.probe(clip)) as MediaInfo
+    for (const media of [{ cleanup: true, loudness: -16 }, { loudness: -16 }]) {
+      const j = await job(source, 'mp4', { media })
+      const e = await videoEngine.run(j, () => {}).catch((x) => x)
+      expect(e).toMatchObject({ code: 'no-sound' })
+      expect(e.detail).toBe('clip.mp4 has no sound.')
+      expect(await readdir(dirname(j.outputs[0]))).toEqual([])
+    }
+  })
+
+  it('fails when the source changes while it is converted (QA 08 #7)', async () => {
+    const clip = await makeClip({ seconds: 4 })
+    const source = (await videoEngine.probe(clip)) as MediaInfo
+    const short = await makeClip({ seconds: 1 })
+    const j = await job(source, 'webm')
+    let swapped = false
+    const run = videoEngine.run(j, (p) => {
+      if (swapped || p.phase !== 'time') return
+      swapped = true
+      copyFileSync(short, clip)
+    })
+    const e = await run.catch((x) => x)
+    expect(e).toMatchObject({ code: 'source-changed' })
+    expect(await readdir(dirname(j.outputs[0]))).toEqual([])
   }, 60_000)
 })

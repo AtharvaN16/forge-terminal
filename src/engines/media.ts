@@ -10,6 +10,8 @@ import {
   ffmpegMissing,
   invalidArguments,
   isForgeError,
+  noSoundToEdit,
+  sourceChanged,
   targetUnreachable,
 } from '../core/errors.js'
 import { FORMATS } from '../core/formats.js'
@@ -179,6 +181,11 @@ async function run(
   const tools = await findFfmpeg()
   if (!tools) throw ffmpegMissing(source.path, process.platform, await videoOffered())
   const facts = await factsOf(source, tools)
+  const m = job.options.media
+  if ((m?.cleanup || m?.loudness !== undefined) && !facts.audio) throw noSoundToEdit(source.path)
+  // Read again before the output is put in place: a source overwritten mid-run
+  // (or still being written) would give a short file that looks whole.
+  const before = await stat(source.path).catch(() => undefined)
 
   const tag = randomBytes(6).toString('hex')
   const temp = tempBeside(output, tag)
@@ -293,6 +300,11 @@ async function run(
     }
     if (job.options.compress !== undefined && made >= source.bytes) {
       throw cannotCompressMore(source.path, source.bytes, made)
+    }
+    const after = await stat(source.path).catch(() => undefined)
+    // Gone is fine: what was open was read whole.
+    if (before && after && (after.size !== before.size || after.mtimeMs !== before.mtimeMs)) {
+      throw sourceChanged(source.path)
     }
     await renameAtomic(temp, output)
   } catch (e) {

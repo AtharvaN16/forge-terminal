@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { batchRows, planBatch, runBatch } from '../../src/core/batch.js'
+import { noSoundToEdit } from '../../src/core/errors.js'
 import { probe } from '../../src/engines/registry.js'
 import {
   makeCorruptFile,
@@ -138,6 +139,27 @@ describe('edit, several images', () => {
     const run = await runBatch([flat], { op: 'edit', tool: 'trim' })
     expect(batchRows([flat], run).map((r) => `${r.state} ${r.reason ?? ''}`)).toEqual([
       'left no empty edges',
+    ])
+  })
+
+  it('leaves a silent video alone when its sound was to be cleaned up', async () => {
+    const path = '/clips/silent.mp4'
+    const source = { kind: 'media', path, format: 'mp4', bytes: 10 } as const
+    const run = {
+      outcome: {
+        results: [],
+        refusals: [],
+        unreachable: [],
+        failures: [{ path, error: noSoundToEdit(path) }],
+        inputBytes: 0,
+        outputBytes: 0,
+      },
+      left: [],
+      claimed: new Set<string>(),
+      jobs: [],
+    }
+    expect(batchRows([source], run).map((r) => `${r.state} ${r.reason ?? ''}`)).toEqual([
+      'left no sound',
     ])
   })
 
