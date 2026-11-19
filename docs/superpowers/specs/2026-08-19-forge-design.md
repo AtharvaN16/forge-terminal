@@ -267,7 +267,9 @@ for PNG.
 - **Atomic writes.** Output goes to a temp file in the destination directory
   and is renamed into place on success. A crash mid-encode can never leave a
   truncated file where a good one used to be. Temp files are cleaned up on
-  failure.
+  failure and when a run is stopped (esc, ctrl-c, SIGTERM, SIGHUP — the
+  run's ffmpeg or other children are killed too). One a crash left behind is
+  removed the next time Forge writes into that folder, once it is a day old.
 - **No overwrite without consent.** CLI requires `--force`; the shell shows
   an inline choice — keep both (suffixes ` (1)`), replace, or cancel.
 - **Never write over the input.** If the resolved output path is the input

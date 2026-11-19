@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { constants } from 'node:fs'
-import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { constants, rmSync } from 'node:fs'
+import { access, lstat, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { classifyWriteError, outputInvalid, outputPermissionDenied } from './errors.js'
 import { fitName } from './output-path.js'
@@ -17,6 +17,84 @@ export function tempBeside(output: string, tag = randomBytes(6).toString('hex'))
   const ext = extname(output)
   return join(dirname(output), fitName(`.forge-${tag}-${basename(output, ext)}`, ext))
 }
+
+/**
+ * The temps a run in this process is writing right now: held by
+ * `holdTemp` just before the write starts, let go by `releaseTemp` once
+ * renamed or removed. Whatever ends Forge removes the ones still held
+ * (`removeLiveTemps`), so a stopped run leaves no hidden file behind.
+ */
+const held = new Set<string>()
+
+/** Marks `path` as a temp a run here is writing. Returns it. */
+export function holdTemp(path: string): string {
+  held.add(path)
+  return path
+}
+
+/** The temp is renamed into place or removed: no longer this process's to clean. */
+export function releaseTemp(path: string): void {
+  held.delete(path)
+}
+
+/** The temps held now. */
+export function liveTemps(): string[] {
+  return [...held]
+}
+
+/** Removes every temp still held. Synchronous: safe in an `exit` handler. */
+export function removeLiveTemps(): void {
+  for (const path of held) {
+    try {
+      rmSync(path, { force: true })
+    } catch {}
+    held.delete(path)
+  }
+}
+
+/**
+ * Forge's own temp names, and nothing else: `tempBeside`'s
+ * `.forge-<12 hex>-<name>` and media's two-pass logs `.forge-pass-<12 hex>…`.
+ */
+const OWN_TEMP = /^\.forge-(?:pass-)?[0-9a-f]{12}(?:-|$)/
+
+/**
+ * How old a temp must be before it counts as left behind by a crash. A live
+ * encode touches its temp all the time (ffmpeg writes as it goes; an image
+ * is written in one go at the end), so a day untouched is no live run's —
+ * not this process's, not a second Forge's.
+ */
+export const STALE_TEMP_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Removes the temps a crashed or killed run left in `dir`: files with
+ * Forge's own temp name, untouched for a day, that no run here holds.
+ * Best effort: a folder or file it cannot read is left as it is.
+ */
+export async function sweepStaleTemps(dir: string, now = Date.now()): Promise<void> {
+  let names: string[]
+  try {
+    names = await readdir(dir)
+  } catch {
+    return
+  }
+  await Promise.all(
+    names
+      .filter((name) => OWN_TEMP.test(name))
+      .map(async (name) => {
+        const path = join(dir, name)
+        if (held.has(path)) return
+        try {
+          const info = await lstat(path)
+          if (!info.isFile() || now - info.mtimeMs < STALE_TEMP_MS) return
+          await rm(path, { force: true })
+        } catch {}
+      }),
+  )
+}
+
+/** Folders swept already by this process: once each is enough. */
+const swept = new Map<string, Promise<void>>()
 
 /**
  * Makes sure the folder `output` will be written into exists and is writable,
@@ -43,6 +121,13 @@ export async function prepareOutputDir(output: string): Promise<void> {
   } catch (cause) {
     throw outputPermissionDenied(output, cause)
   }
+  // A folder Forge is about to write into: what an earlier crash left here goes.
+  let sweep = swept.get(dir)
+  if (!sweep) {
+    sweep = sweepStaleTemps(dir)
+    swept.set(dir, sweep)
+  }
+  await sweep
 }
 
 /** Windows holds a just-written file open for a moment (antivirus, the search indexer). */
@@ -116,7 +201,7 @@ function unhide(from: string, to: string): Promise<void> {
 export async function writeAtomic(path: string, bytes: Uint8Array): Promise<number> {
   await prepareOutputDir(path)
 
-  const temp = tempBeside(path)
+  const temp = holdTemp(tempBeside(path))
   try {
     await writeFile(temp, bytes)
     await renameAtomic(temp, path)
@@ -126,5 +211,7 @@ export async function writeAtomic(path: string, bytes: Uint8Array): Promise<numb
     // must never replace the real error that is about to be thrown.
     await rm(temp, { force: true }).catch(() => {})
     throw classifyWriteError(path, e)
+  } finally {
+    releaseTemp(temp)
   }
 }

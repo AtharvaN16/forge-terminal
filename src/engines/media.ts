@@ -1,7 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import { rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { prepareOutputDir, renameAtomic, tempBeside } from '../core/atomic.js'
+import {
+  holdTemp,
+  prepareOutputDir,
+  releaseTemp,
+  renameAtomic,
+  tempBeside,
+} from '../core/atomic.js'
 import {
   cannotCompressMore,
   conversionFailed,
@@ -165,6 +171,7 @@ function measured(report: string): string {
 
 async function sweep(paths: string[]): Promise<void> {
   await Promise.all(paths.map((p) => rm(p, { force: true }).catch(() => {})))
+  for (const p of paths) releaseTemp(p)
 }
 
 async function run(
@@ -262,6 +269,8 @@ async function run(
     passesRun = before + Math.max(0, ...p.steps.map((s) => s.pass?.of ?? 0))
   }
 
+  // Held from here: whatever ends Forge mid-encode removes them.
+  for (const p of leftovers) holdTemp(p)
   try {
     try {
       await steps(plan)
@@ -295,6 +304,7 @@ async function run(
       throw cannotCompressMore(source.path, source.bytes, made)
     }
     await renameAtomic(temp, output)
+    releaseTemp(temp)
   } catch (e) {
     await sweep(leftovers)
     if (signal?.aborted || isForgeError(e)) throw e

@@ -2,7 +2,13 @@ import { constants } from 'node:fs'
 import { access, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { Metadata, Sharp } from 'sharp'
-import { prepareOutputDir, renameAtomic, tempBeside } from '../core/atomic.js'
+import {
+  holdTemp,
+  prepareOutputDir,
+  releaseTemp,
+  renameAtomic,
+  tempBeside,
+} from '../core/atomic.js'
 import { type Aspect, aspectLabel, type Box, largestBox, type Thumb } from '../core/crop.js'
 import { debandLevel } from '../core/deband.js'
 import {
@@ -415,7 +421,7 @@ export async function writeAtomic(bytes: Buffer, output: string): Promise<number
   const _dir = dirname(output)
   await prepareOutputDir(output)
 
-  const temp = tempBeside(output)
+  const temp = holdTemp(tempBeside(output))
   try {
     await writeFile(temp, bytes)
     await renameAtomic(temp, output)
@@ -425,6 +431,8 @@ export async function writeAtomic(bytes: Buffer, output: string): Promise<number
     // must never replace the real write error that is about to be thrown.
     await rm(temp, { force: true }).catch(() => {})
     throw classifyWriteError(output, cause)
+  } finally {
+    releaseTemp(temp)
   }
 }
 
