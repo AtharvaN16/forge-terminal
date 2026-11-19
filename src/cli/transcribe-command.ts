@@ -26,6 +26,7 @@ import {
 import { OUTPUTS, type Output, outputExt } from '../core/transcribe/output.js'
 import { type PageSource, pageSource } from '../core/transcribe/page-source.js'
 import { hasText, pageMarkdown, pagePlain, pageText } from '../core/transcribe/page-text.js'
+import { missingGlyphsWarning } from '../engines/pages-pdf.js'
 import {
   notesNeed,
   type ReadEvent,
@@ -88,7 +89,7 @@ function outputFor(
  * a PDF, the minutes heard, a part of the notes, the speech model's download.
  */
 export function transcribeFact(e: TranscribeEvent | ReadEvent): string {
-  if (e.kind === 'model') return `getting the speech model, ${Math.round(e.fraction * 100)}%`
+  if (e.kind === 'model') return `downloading speech model, ${Math.round(e.fraction * 100)}%`
   if (e.kind === 'heard') return `heard ${clock(e.seconds)} of ${clock(e.of)}`
   if (e.kind === 'notes') return `writing notes, part ${e.part} of ${e.of}`
   return `page ${e.page} of ${e.of}`
@@ -137,11 +138,15 @@ async function readPage(
   })
   const doc = pageText(pages)
   if (!hasText(doc)) throw noText(page.path)
+  let missing: string[] = []
   await writeAtomic(
     output,
     await renderPages(doc, format, basename(page.path), {
       signal: io.signal,
       lang: intent.language,
+      onMissing: (scripts) => {
+        missing = scripts
+      },
     }),
   )
   io.document?.({ path: output, markdown: pageMarkdown(doc) })
@@ -152,6 +157,7 @@ async function readPage(
   io.out(
     `✓ ${displayName(output)}   ${what} → ${count(pagePlain(doc)).toLocaleString('en-US')} words`,
   )
+  if (missing.length > 0) io.err(`⚠ ${missingGlyphsWarning(missing).message}`)
   io.finished?.({ made: [{ from: [page.path], to: [output] }], failed: [] })
   return 0
 }
@@ -241,9 +247,16 @@ export async function runTranscribeCommand(
       await fetched?.dispose()
     }
     const md = transcriptMarkdown(result, origin, { transcript: intent.transcript })
+    let missing: string[] = []
     await writeAtomic(
       output,
-      await renderTranscript(md, format, { signal: io.signal, lang: result.locale }),
+      await renderTranscript(md, format, {
+        signal: io.signal,
+        lang: result.locale,
+        onMissing: (scripts) => {
+          missing = scripts
+        },
+      }),
     )
     io.document?.({ path: output, markdown: md })
     const n = result.notes?.parts.length
@@ -251,6 +264,7 @@ export async function runTranscribeCommand(
     io.out(
       `✓ ${displayName(output)}   ${clock(result.seconds)} → ${words(result).toLocaleString('en-US')} words${parts}`,
     )
+    if (missing.length > 0) io.err(`⚠ ${missingGlyphsWarning(missing).message}`)
     // A link's video is named by its title: the download is gone by now.
     io.finished?.({
       made: [{ from: [link === undefined ? source : origin.title], to: [output] }],

@@ -44,6 +44,7 @@ import {
   pagePlain,
   pageText,
 } from '../../core/transcribe/page-text.js'
+import { missingGlyphsWarning } from '../../engines/pages-pdf.js'
 import {
   renderPages,
   renderTranscript,
@@ -242,6 +243,8 @@ export function TranscribeFlow({
     preview?: string[]
     /** A pasted picture's text: on the clipboard, or saved because something else was copied. */
     clip?: 'placed' | 'changed'
+    /** What the written file warns of: a PDF Forge set with no font for some of it. */
+    warnings?: string[]
   }>()
   /** A pasted picture's text, kept for s, and what u or s last did, said on Done. */
   const read = useRef<PageText | undefined>(undefined)
@@ -372,15 +375,21 @@ export function TranscribeFlow({
         },
       })
       const md = transcriptMarkdown(result, origin, { transcript: want !== 'notes' })
+      const warnings: string[] = []
       await writeAtomic(
         output,
-        await renderTranscript(md, format, { signal: ctrl.signal, lang: result.locale }),
+        await renderTranscript(md, format, {
+          signal: ctrl.signal,
+          lang: result.locale,
+          onMissing: (scripts) => warnings.push(missingGlyphsWarning(scripts).message),
+        }),
       )
       onSaved?.(to)
       setDone({
         output,
         text: format === 'md' ? md : markdownText(md),
         ...(result.notes ? { parts: result.notes.parts } : {}),
+        warnings,
       })
       onTrail({ answers: trail, current: 'Done' })
       setStep('done')
@@ -397,8 +406,16 @@ export function TranscribeFlow({
     const output = uniqueOutputPath(
       join(expandTilde(prefs.defaultOutput), `${stem}${outputExt(defaultFormat)}`),
     )
-    await writeAtomic(output, await renderPages(doc, defaultFormat, origin.from, { signal }))
-    return output
+    const warnings: string[] = []
+    await writeAtomic(
+      output,
+      await renderPages(doc, defaultFormat, origin.from, {
+        signal,
+        onMissing: (scripts) => warnings.push(missingGlyphsWarning(scripts).message),
+      }),
+    )
+    if (warnings.length > 0) setDone((d) => (d === undefined ? d : { ...d, warnings }))
+    return { output, warnings }
   }
 
   /**
@@ -421,12 +438,13 @@ export function TranscribeFlow({
         pasteboard &&
         (await putBackText(pasteboard, taken, words, pageHtml(doc, origin.from))) === 'placed'
       if (ctrl.signal.aborted) return
-      const output = placed ? '' : await saveText(doc, ctrl.signal)
+      const saved = placed ? undefined : await saveText(doc, ctrl.signal)
       setDone({
-        output,
+        output: saved?.output ?? '',
         text: words,
         preview: previewLines(words),
         clip: placed ? 'placed' : 'changed',
+        warnings: saved?.warnings ?? [],
       })
       onTrail({ answers: ['Clipboard'], current: 'Done' })
       setStep('done')
@@ -458,13 +476,17 @@ export function TranscribeFlow({
       })
       const doc = pageText(pages)
       if (!hasText(doc)) throw noText(path)
+      const warnings: string[] = []
       await writeAtomic(
         output,
-        await renderPages(doc, format, displayName(path), { signal: ctrl.signal }),
+        await renderPages(doc, format, displayName(path), {
+          signal: ctrl.signal,
+          onMissing: (scripts) => warnings.push(missingGlyphsWarning(scripts).message),
+        }),
       )
       onSaved?.(to)
       const words = pagePlain(doc)
-      setDone({ output, text: words, preview: previewLines(words) })
+      setDone({ output, text: words, preview: previewLines(words), warnings })
       onTrail({ answers: trail, current: 'Done' })
       setStep('done')
       noticeEnd(at, { output })
@@ -552,7 +574,7 @@ export function TranscribeFlow({
           )
         else if (chosen === 's' && read.current)
           void saveText(read.current).then(
-            (saved) => setSaid(`saved to ${displayPath(saved)}`),
+            (saved) => setSaid(`saved to ${displayPath(saved.output)}`),
             (e: unknown) => fail.current(isForgeError(e) ? e : unexpectedError(e)),
           )
       } else if (chosen === 'o') void openPath(done.output).catch(() => {})
@@ -783,19 +805,16 @@ export function TranscribeFlow({
     ),
     ...preview,
   ]
+  const warned = [
+    ...(done?.clip === 'changed'
+      ? [`Clipboard changed: the text is saved to ${displayName(dirname(done.output))}.`]
+      : refused >= 0
+        ? [`Apple Intelligence would not write notes for part ${refused + 1}.`]
+        : []),
+    ...(done?.warnings ?? []),
+  ]
   const warning =
-    refused >= 0 || done?.clip === 'changed'
-      ? doneNotes({
-          palette,
-          width: width - 4,
-          offers: [],
-          warnings: [
-            done?.clip === 'changed'
-              ? `Clipboard changed: the text is saved to ${displayName(dirname(done.output))}.`
-              : `Apple Intelligence would not write notes for part ${refused + 1}.`,
-          ],
-        })
-      : []
+    warned.length > 0 ? doneNotes({ palette, width: width - 4, offers: [], warnings: warned }) : []
   return (
     <Box flexDirection="column" flexGrow={1}>
       <Box flexDirection="column" flexGrow={1}>

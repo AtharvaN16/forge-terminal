@@ -97,7 +97,7 @@ describe('forge transcribe says what it is doing, for a person at a terminal', (
     expect(seen).toEqual([
       ['transcribing', ''],
       // The speech model's download: a true fraction, from macOS.
-      ['transcribing', 'getting the speech model, 25%'],
+      ['transcribing', 'downloading speech model, 25%'],
       ['transcribing', 'heard 0:30 of 1:15'],
       ['transcribing', 'writing notes, part 1 of 2'],
     ])

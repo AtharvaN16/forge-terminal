@@ -11,7 +11,7 @@ import type { DocumentInfo, FormatId, Job, Progress, Result, Warning } from '../
 import { xmlLegal } from '../core/xml.js'
 import { readHead } from './head.js'
 import { loadAdmZip, loadCfb, loadDocx, loadMammoth, loadWordExtractor } from './libs.js'
-import { type Paper, pagesPdf } from './pages-pdf.js'
+import { missingGlyphsWarning, type Paper, pagesPdf } from './pages-pdf.js'
 import { extractPdfText } from './pdfium.js'
 import type { Deps } from './system-fonts.js'
 import type { Engine } from './types.js'
@@ -268,6 +268,8 @@ export interface LayoutOptions {
   title?: string
   /** Where fonts come from: the computer's own, unless a test says otherwise. */
   fonts?: Deps
+  /** Told the writing systems it had no font for, as `pagesPdf` tells them. */
+  onMissing?: (scripts: string[]) => void
 }
 
 /**
@@ -294,6 +296,7 @@ export async function layoutAsPdf(
     title: opts.title ?? '',
     paper: LETTER,
     ...(opts.fonts ? { fonts: opts.fonts } : {}),
+    ...(opts.onMissing ? { onMissing: opts.onMissing } : {}),
   })
 }
 
@@ -419,7 +422,10 @@ async function run(job: Job, onPhase: (p: Progress) => void): Promise<Result> {
       const paragraphs = await extractPlainText(source)
       bytes =
         job.target === 'pdf'
-          ? await layoutAsPdf(paragraphs, { title: basename(source.path, extname(source.path)) })
+          ? await layoutAsPdf(paragraphs, {
+              title: basename(source.path, extname(source.path)),
+              onMissing: (scripts) => warnings.push(missingGlyphsWarning(scripts)),
+            })
           : await buildDocx(paragraphs)
       warnings.push(basicFidelityWarning())
     }

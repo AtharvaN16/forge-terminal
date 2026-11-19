@@ -336,10 +336,12 @@ describe.skipIf(process.platform === 'win32')('forge transcribe <link>', () => {
     for (const link of ['https://youtube.com/watch', 'https://example.com/video.mp4']) {
       const r = await run(intent(link))
       expect(r.code).toBe(1)
-      expect(r.err.slice(0, 3)).toEqual([
+      expect(r.err.slice(0, 5)).toEqual([
         '✕ Cannot transcribe this link',
         '',
-        '  This is not a YouTube video link.',
+        '  This is not a YouTube video.',
+        '',
+        '  Pass a media file or a YouTube link.',
       ])
     }
   })
@@ -542,6 +544,25 @@ describe('forge transcribe on Linux', () => {
     const [page] = await extractPdfText(bytes)
     expect(page).toContain('Hello and welcome.')
     expect(page).toContain('Now, milk.')
+  })
+
+  it('says which characters a PDF it set had no font for (QA round 2 A13)', async () => {
+    const fake = await fakeTranscribeHelper(
+      {
+        status: { lines: [{ ok: true, speech: true, locale: 'hi', notes: 'unsupported' }] },
+        run: {
+          lines: [{ ...RESULT, locale: 'hi', segments: [{ start: 0, end: 3, text: 'नमस्ते' }] }],
+        },
+      },
+      { whisper: true },
+    )
+    process.env.FORGE_TRANSCRIBE_HELPER = fake.path
+    const dir = await makeTempDir()
+    const input = join(dir, 'talk.mp4')
+    await writeFile(input, MP4)
+    const { code, err } = await run(intent(input, { format: 'pdf' }))
+    expect(code).toBe(0)
+    expect(err).toEqual(['⚠ Some characters have no font: Devanagari.'])
   })
 
   it('refuses --to notes in Linux words', async () => {

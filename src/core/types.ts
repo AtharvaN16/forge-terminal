@@ -320,6 +320,8 @@ export type WarningCode =
   | 'media-cut-keyframe'
   /** A size was hit by making the picture smaller or the frame rate lower. */
   | 'media-fitted'
+  /** A PDF written here had no font for some of its text (emoji, Devanagari): those draw as boxes. */
+  | 'missing-glyphs'
 
 export interface Warning {
   code: WarningCode
