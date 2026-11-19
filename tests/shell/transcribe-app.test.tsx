@@ -145,7 +145,7 @@ describe('transcribe on home', () => {
     await until(() => frame(app).includes('or a YouTube link'))
     const lines = frame(app).split('\n')
     expect(lines.at(-1)).toMatch(
-      /^\s{1,6}Currently only English is supported\s+tab supported formats/,
+      /^\s{1,6}Notes only in English\s+tab supported formats/,
     )
     expect(lines.filter((l) => l.includes('English'))).toHaveLength(1)
   }, 30_000)
@@ -249,7 +249,7 @@ describe('transcribe, from ↵ to Done', () => {
     const { app } = await staged('available', { width: 100 })
     const keys = frame(app).split('\n').at(-1) ?? ''
     expect(keys).toContain('transcribe')
-    expect(frame(app)).not.toContain('Currently only English is supported')
+    expect(frame(app)).not.toContain('Notes only in English')
   }, 30_000)
 
   it('asks Transcribe to, then Format, then Save as, then writes the .md and shows Done', async () => {
@@ -513,7 +513,7 @@ describe('the Format step', () => {
       const f = frame(app)
       expect(f).toMatch(/❯ Markdown\s+\.md\s+‹ English ›\s+default\s*$/m)
       expect(f.split('\n').at(-1)).toMatch(
-        /↑↓ +choose +←→ +language +tab +make default +↵ +confirm/,
+        /↑↓ +choose +←→ +language +↵ +confirm/,
       )
       await finish(app)
       expect(await runArgv(fake.dir)).toEqual(['run', expect.any(String), '--notes'])
