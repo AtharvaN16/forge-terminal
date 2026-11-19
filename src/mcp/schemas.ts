@@ -4,6 +4,13 @@ import type { PageOpIntent } from '../cli/args.js'
 import { DEFAULT_PREFERENCES } from '../config/preferences.js'
 import { type OptionSpec, PAGE_ACTIONS, rotateAction, splitAction } from '../core/actions/index.js'
 import { writableFormats } from '../core/capabilities.js'
+import type {
+  FormatsJson,
+  PaletteJson,
+  ProbeJson,
+  RunJson,
+  ScaleJson,
+} from '../core/report-data.js'
 import { RESIZE_MAX } from '../core/resize.js'
 import type { DocumentInfo, FormatId, ResizeSpec } from '../core/types.js'
 
@@ -306,13 +313,15 @@ export const ProbeOutput = z.strictObject({
   probes: z.array(
     z.strictObject({
       path: z.string(),
-      kind: z.enum(['image', 'document']),
+      kind: z.enum(['image', 'document', 'media']),
       format: z.string(),
       bytes: z.number(),
       width: z.number().optional(),
       height: z.number().optional(),
       pages: z.number().optional(),
       encrypted: z.boolean().optional(),
+      duration: z.number().optional(),
+      fps: z.number().optional(),
       targets: z.array(z.string()),
       actions: z.array(z.string()),
     }),
@@ -460,3 +469,31 @@ export const ReadTextInput = z.object({
 })
 export type TranscribeArgs = z.infer<typeof TranscribeInput>
 export type ReadTextArgs = z.infer<typeof ReadTextInput>
+
+/**
+ * Each output schema takes everything core returns: every value it allows and
+ * every key, nested. A kind or field core gains without a change here fails
+ * `npm run typecheck` rather than a client, since a strict schema refuses a
+ * key it does not list.
+ */
+type Covers<C, S> = C extends readonly (infer CI)[]
+  ? S extends readonly (infer SI)[]
+    ? Covers<CI, SI>
+    : false
+  : C extends object
+    ? [Exclude<keyof C, keyof S>] extends [never]
+      ? [
+          { [K in keyof C & keyof S]-?: Covers<NonNullable<C[K]>, NonNullable<S[K]>> }[keyof C &
+            keyof S],
+        ] extends [true | never]
+        ? true
+        : false
+      : false
+    : true
+type Takes<S, C> = [C] extends [S] ? Covers<C, S> : false
+function takes<_T extends true>(): void {}
+takes<Takes<z.infer<typeof RunOutput>, RunJson>>()
+takes<Takes<z.infer<typeof ProbeOutput>, ProbeJson>>()
+takes<Takes<z.infer<typeof FormatsOutput>, FormatsJson>>()
+takes<Takes<z.infer<typeof PaletteOutput>, PaletteJson>>()
+takes<Takes<z.infer<typeof ScaleOutput>, ScaleJson>>()
