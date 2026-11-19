@@ -1,11 +1,21 @@
+import chalk from 'chalk'
 import { Box } from 'ink'
-import { cloneElement, isValidElement, type ReactNode, useRef, useState } from 'react'
+import {
+  cloneElement,
+  isValidElement,
+  memo,
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import stringWidth from 'string-width'
 import { SPINNER_FRAMES } from '../../cli/spinner.js'
 import { COLOUR_CARD_KEYS, COLOUR_SAMPLES, choiceCards } from '../colour/colour-art.js'
 import { windowOver } from '../colour/system-art.js'
 import {
   askRows,
+  backgroundGroups,
   brandIntro,
   brandRows,
   DROP_RING_MS,
@@ -46,6 +56,7 @@ import type { StagedView, UnderField } from '../stage.js'
 import { Text } from '../Text.js'
 import { ThemeProvider, useTheme } from '../ThemeContext.js'
 import { colourProp, MODE_KEYS, type ShellMode } from '../theme.js'
+import { useAwake } from '../useAwake.js'
 import { useKeys } from '../useKeys.js'
 import { folderCardLines } from '../watch-art.js'
 import { middleEllipsis } from '../width.js'
@@ -201,26 +212,68 @@ export function homeKeys({
   }
 }
 
-/** One drawn row. Never wraps: the art is laid out to the width already. */
-export function Runs({ row }: { row: Row }) {
+/**
+ * A run's own colour and weight as chalk draws them, for a stretch of runs
+ * drawn as one Text; `undefined` for a colour this cannot name the way Ink
+ * would, and the row is then drawn a Text a run.
+ */
+function styled(run: Run): string | undefined {
+  const fg = run.fg ?? ''
+  let text = run.text
+  if (fg.startsWith('#')) text = chalk.hex(fg)(text)
+  else if (fg !== '') {
+    const named = (chalk as unknown as Record<string, unknown>)[fg]
+    if (typeof named !== 'function') return undefined
+    text = (named as (t: string) => string)(text)
+  }
+  return run.bold ? chalk.bold(text) : text
+}
+
+/**
+ * One drawn row. Never wraps: the art is laid out to the width already.
+ *
+ * Neighbours on one background are one Text on it, their colours written
+ * into its text, rather than a Text each: on the idle home that was about
+ * 430 Texts a ripple frame for the dots alone, each one reconciled, squashed
+ * and coloured again by Ink (2026-11-19). A run with no colour of its own
+ * still takes the row's, and one with no background the Box's, as it did
+ * as a Text of its own, so every cell comes out the same.
+ */
+export const Runs = memo(function Runs({ row }: { row: Row }) {
+  const merged = mergeRuns(row)
+  const groups = backgroundGroups(merged)
+  const texts = groups.map(({ runs }) => runs.map(styled))
+  if (texts.some((t) => t.includes(undefined)))
+    return (
+      <Box flexShrink={0}>
+        <Text wrap="truncate">
+          {merged.map((run, i) => (
+            <Text
+              // biome-ignore lint/suspicious/noArrayIndexKey: a row's runs are positional
+              key={i}
+              color={colourProp(run.fg ?? '')}
+              backgroundColor={colourProp(run.bg ?? '')}
+              bold={run.bold ?? false}
+            >
+              {run.text}
+            </Text>
+          ))}
+        </Text>
+      </Box>
+    )
   return (
     <Box flexShrink={0}>
       <Text wrap="truncate">
-        {mergeRuns(row).map((run, i) => (
-          <Text
-            // biome-ignore lint/suspicious/noArrayIndexKey: a row's runs are positional
-            key={i}
-            color={colourProp(run.fg ?? '')}
-            backgroundColor={colourProp(run.bg ?? '')}
-            bold={run.bold ?? false}
-          >
-            {run.text}
+        {groups.map(({ bg }, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a row's stretches are positional
+          <Text key={i} backgroundColor={colourProp(bg ?? '')}>
+            {texts[i]?.join('')}
           </Text>
         ))}
       </Text>
     </Box>
   )
-}
+})
 
 const Gap = () => <Box height={1} flexShrink={0} />
 
@@ -551,7 +604,18 @@ export function Home({
   // and nothing is typed; anything else holds it still, and it starts again
   // from empty when the panel is bare once more.
   const bare = !staged && !typing && !formats && mode !== 'colour' && layout.surface > 0
-  const restingSurface = (ripple: number | undefined) =>
+  // The tick builds the frame to see whether it changed; the render that
+  // follows draws that same frame, so it is built once, not twice.
+  const built = useRef<{ key: string; rows: Row[] } | null>(null)
+  const surfaceKey = `${width}|${layout.surface}|${palette.name}|${palette.canvas}|${mode}`
+  const restingSurface = (ripple: number | undefined) => {
+    const key = `${surfaceKey}|${ripple}`
+    if (built.current?.key === key) return built.current.rows
+    const rows = buildSurface(ripple)
+    built.current = { key, rows }
+    return rows
+  }
+  const buildSurface = (ripple: number | undefined) =>
     surfaceRows({
       ...art,
       rows: layout.surface,
@@ -562,8 +626,15 @@ export function Home({
       ...(MODE_DROP_TITLES[mode] ? { title: MODE_DROP_TITLES[mode] } : {}),
       ripple,
     })
-  const ripple = useElapsedFrames(bare && motionEnabled(palette.name), (at) =>
-    JSON.stringify(restingSurface(at)),
+  // Left alone for IDLE_FREEZE_MS it holds its frame, and goes on from it at
+  // the next key, click, paste or resize.
+  const rippling = bare && motionEnabled(palette.name)
+  const awake = useAwake(rippling)
+  const ripple = useElapsedFrames(
+    rippling,
+    (at) => JSON.stringify(restingSurface(at)),
+    undefined,
+    !awake,
   )
   // The searching line's spinner turns while it shows; still where motion is off.
   const spun = useElapsed(typing && searching && motionEnabled(palette.name), 80)
@@ -657,11 +728,15 @@ export function Home({
     })
   const introducing = introAt < INTRO_MS
   useKeys(() => setSkipped(true), { isActive: introducing })
-  const resting = layout.brand ? brandRows({ ...art, update }) : []
+  // Still between mode changes: built once, so a ripple tick redraws no band.
+  const resting = useMemo(
+    () => (layout.brand ? brandRows({ width, palette, mode, update }) : []),
+    [layout.brand, width, palette, mode, update],
+  )
   const brand = introducing
     ? brandIntro(resting, easeOut(introAt / INTRO_MS) * (width + 8), palette)
     : resting
-  const tabsAtRest = tabRows(art)
+  const tabsAtRest = useMemo(() => tabRows({ palette, mode }), [palette, mode])
   // The tabs come up out of the background as the band's edge passes them.
   const tabsIn = Math.max(0, Math.min(1, (introAt - INTRO_MS * 0.5) / INTRO_TABS_MS))
   const tabs = introducing

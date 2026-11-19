@@ -26,9 +26,10 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { build } from 'esbuild'
+import { patchInkOutput } from './ink-lasting-caches.mjs'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const { values } = parseArgs({
@@ -52,6 +53,24 @@ const dropInkDevtools = {
     )
   },
 }
+/**
+ * Ink's output caches last from one frame to the next instead of one frame
+ * (src/shell/lasting-output-caches.ts): on the idle home most of a ripple
+ * frame's cost was tokenising lines that had not changed.
+ */
+const inkLastingCaches = {
+  name: 'ink-lasting-caches',
+  setup(b) {
+    b.onLoad({ filter: /[\\/]node_modules[\\/]ink[\\/]build[\\/]output\.js$/ }, (args) => ({
+      contents: patchInkOutput(
+        readFileSync(args.path, 'utf8'),
+        join(ROOT, 'src/shell/lasting-output-caches.ts').replaceAll('\\', '/'),
+      ),
+      loader: 'js',
+      resolveDir: dirname(args.path),
+    }))
+  },
+}
 const outdir = resolve(ROOT, values.outdir)
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 
@@ -72,7 +91,7 @@ const result = await build({
   mainFields: ['module', 'main'],
   external: Object.keys(pkg.dependencies ?? {}),
   alias: { 'react-devtools-core': './scripts/stubs/react-devtools-core.mjs' },
-  plugins: [dropInkDevtools],
+  plugins: [dropInkDevtools, inkLastingCaches],
   banner: {
     js: "import { createRequire as __forgeCreateRequire } from 'node:module';\nconst require = __forgeCreateRequire(import.meta.url);",
   },

@@ -230,19 +230,34 @@ export function useElapsedFrames(
   active: boolean,
   frame: (elapsed: number) => string,
   intervalMs = FRAME_MS * 2,
+  /**
+   * Hold the frame that is up, and tick no more, until it is false again;
+   * the loop then goes on from that frame rather than jumping to where it
+   * would have got to (the idle freeze, `useAwake`).
+   */
+  paused = false,
 ): number | undefined {
   const since = useRef<number | null>(null)
   const shown = useRef<{ at: number; frame?: string }>({ at: 0 })
+  const heldAt = useRef<number | null>(null)
   const frameOf = useRef(frame)
   frameOf.current = frame
   const [, redraw] = useState(0)
-  if (!active) since.current = null
-  else if (since.current === null) {
+  if (!active) {
+    since.current = null
+    heldAt.current = null
+  } else if (since.current === null) {
     since.current = Date.now()
     shown.current = { at: 0 }
   }
+  if (active && paused) heldAt.current ??= Date.now()
+  else if (heldAt.current !== null) {
+    if (since.current !== null) since.current += Date.now() - heldAt.current
+    heldAt.current = null
+  }
+  const running = active && !paused
   useEffect(() => {
-    if (!active) return
+    if (!running) return
     const id = setInterval(() => {
       if (since.current === null) return
       const at = Date.now() - since.current
@@ -252,7 +267,7 @@ export function useElapsedFrames(
       redraw((n) => n + 1)
     }, intervalMs)
     return () => clearInterval(id)
-  }, [active, intervalMs])
+  }, [running, intervalMs])
   return since.current === null ? undefined : shown.current.at
 }
 
