@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import { readableFormats, writableFormats } from '../core/capabilities.js'
+import { formatMatrix, readableFormats, writableFormats } from '../core/capabilities.js'
 import { renderError } from '../core/errors.js'
 import { FORMATS } from '../core/formats.js'
 import type { ProbeReport } from '../core/probe-report.js'
@@ -133,10 +133,13 @@ export function reportFormats(): string[] {
   const writable = new Set(writableFormats())
 
   const lines = ['Formats', '']
-  for (const id of readable) {
-    const spec = FORMATS[id]
-    const capability = writable.has(id) ? 'read and write' : 'read only'
-    lines.push(`  ${spec.label.padEnd(6)} ${spec.extensions.join(' ').padEnd(12)} ${capability}`)
+  // Every format, HEVC (written, never read) too. The extensions go last: RAW's
+  // and AIFF's lists are long and pushed the column after them out of line.
+  const rows = formatMatrix()
+  const width = Math.max(...rows.map((f) => f.label.length))
+  for (const f of rows) {
+    const capability = f.read && f.write ? 'read and write' : f.read ? 'read only' : 'write only'
+    lines.push(`  ${f.label.padEnd(width)}  ${capability.padEnd(14)}  ${f.extensions.join(' ')}`)
   }
 
   // Derived from the capability table, not hardcoded — this would otherwise
