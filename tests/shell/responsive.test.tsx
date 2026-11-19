@@ -6,6 +6,7 @@ import stringWidth from 'string-width'
 import { describe, expect, it } from 'vitest'
 import { App, PAINT_INSET } from '../../src/shell/App.js'
 import { HOME_MARGIN } from '../../src/shell/home-art.js'
+import { MIN_COLUMNS } from '../../src/shell/width.js'
 import { makeJpeg, makeTempDir } from '../helpers/fixtures.js'
 import { TSX_CLI } from '../helpers/run-forge.js'
 
@@ -101,7 +102,8 @@ describe('responsiveness', () => {
   })
 
   it('never emits a line wider than the terminal at Save as', async () => {
-    for (const w of [40, 55, 80, 120]) {
+    // From the smallest window the app draws in (B7): below it, one line.
+    for (const w of [MIN_COLUMNS, 80, 120]) {
       for (const folders of [false, true]) {
         const frame = await frameAtDestination(w, folders)
         expect(frame).toContain('Save as')
@@ -113,14 +115,10 @@ describe('responsiveness', () => {
   // `~/Desktop`, or `~\Desktop` on Windows, where displayPath keeps the native separator.
   const DESKTOP_ROW = new RegExp(`▌ Desktop\\s+~\\${sep}Desktop`)
 
-  it('drops the destination preset hints in the compact band, as the target picker does', async () => {
-    const compact = await frameAtDestination(40)
-    const normal = await frameAtDestination(80)
-    expect(compact).toContain('Same location')
-    expect(compact).not.toContain(`${sep}forge-test-`)
-    // Only the highlighted place speaks, so the path shown is its own.
-    expect(normal).toMatch(DESKTOP_ROW)
-    expect(compact).not.toMatch(DESKTOP_ROW)
+  // The compact band (under 60 columns) is below the app's smallest window
+  // now (B7); Save as's own compact rows are tested in save-as.test.tsx.
+  it('shows the highlighted place’s path at the smallest window', async () => {
+    expect(await frameAtDestination(MIN_COLUMNS)).toMatch(DESKTOP_ROW)
   })
 })
 

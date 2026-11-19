@@ -221,11 +221,11 @@ import {
   transcribeView,
 } from './transcribe-stage.js'
 import { useAfter } from './useAfter.js'
-import { PASTE, useKeys } from './useKeys.js'
+import { holdKeys, PASTE, useKeys } from './useKeys.js'
 import { type MeasuredSize, type MeasureFn, useMeasuredSize } from './useMeasuredSize.js'
 import { useMouseRouting } from './useMouseRouting.js'
 import { useTerminalBackground } from './useTerminalBackground.js'
-import { bandFor, CARD_WIDTH } from './width.js'
+import { bandFor, CARD_WIDTH, windowTooSmall } from './width.js'
 import { phaseLabel } from './working-art.js'
 
 /**
@@ -970,6 +970,12 @@ export function App({
   // taller than the window makes Ink clear and redraw every frame.
   const height = measuredHeight - top
   const band = bandFor(width)
+  /** Below the app's smallest window: one line, and the app as it was once it fits again. */
+  const tooSmall = windowTooSmall(measured, measuredHeight)
+  useEffect(() => {
+    holdKeys(tooSmall)
+    return () => holdKeys(false)
+  }, [tooSmall])
   // A picker's band stops where the file card above it does.
   const pickerWidth = Math.min(width, CARD_WIDTH)
   /**
@@ -5253,10 +5259,18 @@ export function App({
     <ThemeProvider palette={palette}>
       <NoticesContext.Provider value={keyNotices}>
         <ClickTargetProvider>
+          {tooSmall ? (
+            <Box {...canvas}>
+              <Text wrap="truncate">{`${' '.repeat(HOME_MARGIN)}Make the window bigger.`}</Text>
+            </Box>
+          ) : null}
           <Box
             flexDirection="column"
             ref={rootRef}
             {...canvas}
+            // Kept mounted, only not drawn, so every screen is as it was once
+            // the window is big enough again.
+            display={tooSmall ? 'none' : 'flex'}
             // The frame fills the window on every screen, as home does, so
             // each screen's keys reach the last row (see HintBar).
             minHeight={measuredHeight}

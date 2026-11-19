@@ -27,13 +27,28 @@ export function useKeys(
   const isActive = options?.isActive ?? true
   useInput(
     (input, key) => {
-      if (key.eventType === 'release') return
+      if (key.eventType === 'release' || held) return
       announceKey(input, key)
       handler(input, key)
     },
     { isActive },
   )
-  usePaste((text) => handler(text, PASTE), { isActive: isActive && options?.pastes === true })
+  usePaste(
+    (text) => {
+      if (!held) handler(text, PASTE)
+    },
+    { isActive: isActive && options?.pastes === true },
+  )
+}
+
+/**
+ * While the window is too small to draw the app (B7), keys go nowhere: the
+ * screens are not shown, so a key would act on something nobody can see.
+ * ctrl-c is Ink's own and still quits.
+ */
+let held = false
+export function holdKeys(on: boolean): void {
+  held = on
 }
 
 /**
