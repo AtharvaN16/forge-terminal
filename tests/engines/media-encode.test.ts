@@ -409,7 +409,10 @@ describe('sound above 48 kHz (QA 03 #2) and its bit depth (QA 03 #10)', () => {
     expect(flag(single(plan('wav', {}, hires(96000))), '-c:a')).toBe('copy')
     const aiff = single(plan('aiff', { media: { speed: 2 } }, hires(96000)))
     expect(flag(aiff, '-c:a')).toBe('pcm_s24be')
-    const flacSrc: MediaFacts = { duration: 3, audio: { ...video96.audio!, codec: 'flac' } }
+    const flacSrc: MediaFacts = {
+      duration: 3,
+      audio: { codec: 'flac', channels: 2, sampleRate: 96000, bits: 24 },
+    }
     expect(flag(single(plan('wav', {}, flacSrc)), '-c:a')).toBe('pcm_s24le')
   })
 
