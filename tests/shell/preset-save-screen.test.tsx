@@ -138,6 +138,28 @@ describe('Save as preset, the window', () => {
     expect(onSave).toHaveBeenCalledWith({ name: 'myblog', saveTo: '~/Desktop' })
   })
 
+  it('takes a name that arrives in one piece, a paste, filtered a character at a time (QA 06 #7)', async () => {
+    const { app, onSave } = mount()
+    await settle()
+    app.stdin.write('qa preset!')
+    await settle()
+    app.stdin.write('\r')
+    await settle()
+    expect(onSave).toHaveBeenCalledWith({ name: 'qapreset', saveTo: '~/Desktop' })
+  })
+
+  it('takes a new folder name that arrives in one piece', async () => {
+    const { app, onSave } = mount()
+    await type(app, 'blog')
+    app.stdin.write('/')
+    await settle()
+    app.stdin.write('my imgs')
+    await settle()
+    app.stdin.write('\r')
+    await settle()
+    expect(onSave).toHaveBeenCalledWith({ name: 'blog', saveTo: '~/Desktop/my imgs' })
+  })
+
   it('says a name is taken, and does not save over it', async () => {
     const { app, onSave } = mount({ taken: ['blog'] })
     await type(app, 'blog')

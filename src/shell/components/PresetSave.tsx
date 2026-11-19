@@ -38,6 +38,21 @@ import { HeaderBar } from './HeaderBar.js'
 import { KeyRow, KeyRule, Runs } from './Home.js'
 
 /**
+ * A preset name with `input` typed on the end, a character at a time — a
+ * paste arrives in one piece: letters, digits and dashes, never a leading
+ * dash, no longer than the field.
+ */
+export function presetNameTyped(name: string, input: string): string {
+  let next = name
+  for (const c of Array.from(input)) {
+    if (next.length >= NAME_WIDTH - 2) break
+    if (!/^[A-Za-z0-9-]$/.test(c) || (next === '' && c === '-')) continue
+    next += c
+  }
+  return next
+}
+
+/**
  * Done's rows between the header and the rule, as a window covers them: the
  * same body where Done puts it — the chain on its strip — so the window opens
  * over the screen it came from.
@@ -300,7 +315,12 @@ export function PresetSaveScreen({
       else if (k.return && making.trim() !== '' && folder) {
         save(join(folder.value, making.trim()))
       } else if (k.backspace || k.delete) setMaking(making.slice(0, -1))
-      else if (/^[A-Za-z0-9 _.-]$/.test(input)) setMaking(making + input)
+      else {
+        const typed = Array.from(input)
+          .filter((c) => /^[A-Za-z0-9 _.-]$/.test(c))
+          .join('')
+        if (typed) setMaking((m) => (m === null ? m : m + typed))
+      }
       return
     }
     const here = atRef.current
@@ -323,9 +343,7 @@ export function PresetSaveScreen({
     // A drop: a path arriving in one piece goes to the path row.
     else if (input.length > 1 && isPathQuery(input.split(/[\r\n]/)[0] ?? '')) take(input)
     else if (input === '/' && folder?.path) setMaking('')
-    else if (/^[A-Za-z0-9-]$/.test(input) && !(name === '' && input === '-')) {
-      setName((n) => (n.length < NAME_WIDTH - 2 ? n + input : n))
-    }
+    else setName((n) => presetNameTyped(n, input))
   })
 
   const line: PathLine = (() => {

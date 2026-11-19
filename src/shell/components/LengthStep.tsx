@@ -13,8 +13,8 @@ import { Runs } from './Home.js'
 const MIN_KEPT = 0.1
 /** A GIF longer than this is too big to post almost anywhere (video spec §3.5). */
 export const GIF_LONG = 15
-/** What a time being typed may hold. */
-const TYPED = /^[\d:.]$/
+/** What a time being typed may hold — a paste arrives in one piece. */
+const TYPED = /^[\d:.]+$/
 
 export interface Cut {
   start: number
@@ -143,7 +143,7 @@ export function LengthStep({
     else if (ch === '[') set({ step: Math.max(0, s.step - 1) })
     else if (ch === ']') set({ step: Math.min(steps.length - 1, s.step + 1) })
     else if (TYPED.test(input) && s.moving !== 'range' && (s.typed ?? '').length < 10) {
-      set({ typed: `${s.typed ?? ''}${input}` })
+      set({ typed: `${s.typed ?? ''}${input}`.slice(0, 10) })
     }
   })
 
