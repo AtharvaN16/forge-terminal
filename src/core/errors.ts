@@ -200,13 +200,34 @@ export function unreadablePath(path: string, cause: unknown): ForgeError {
   })
 }
 
+/** Labels said as a word, not letter by letter. */
+const SAID_AS_WORDS = new Set(['HEIC', 'HEVC', 'FLAC', 'RAW'])
+
+/**
+ * "a" or "an" before a word, as it is said: a format label in capitals is
+ * read letter by letter (an MP4, an SVG, a PNG), unless it is said as a word
+ * (a HEIC, a FLAC); any other word by its first letter (an Opus, a WebM).
+ */
+export function withArticle(word: string): string {
+  const spelt = /^[A-Z0-9]+$/.test(word) && !SAID_AS_WORDS.has(word)
+  const an = spelt ? /^[AEFILMNORSX8]/.test(word) : /^[aeiou]/i.test(word)
+  return `${an ? 'an' : 'a'} ${word}`
+}
+
+/** What a source is, in a sentence: an image, a document, a video or a sound file. */
+export function kindWord(source: SourceInfo): string {
+  if (source.kind === 'image') return 'image'
+  if (source.kind === 'document') return 'document'
+  const sound = source.facts ? !source.facts.video : FORMATS[source.format].media === 'sound'
+  return sound ? 'sound file' : 'video'
+}
+
 export function unsupportedSource(path: string, detected: string): ForgeError {
   return new ForgeError({
     code: 'unsupported-source',
     title: 'Unsupported file type',
     detail: `${displayName(path)} is ${detected}, which Forge cannot read.`,
     short: `${displayName(path)} is ${detected}, which Forge cannot read.`,
-    hint: 'Forge 0.1 handles images only.',
   })
 }
 
@@ -480,7 +501,7 @@ export function unsupportedTarget(
   return new ForgeError({
     code: 'unsupported-target',
     title: `Can't convert ${displayName(source.path)} to ${requested}`,
-    detail: `${displayName(source.path)} is a ${FORMATS[source.format].label} ${source.kind === 'image' ? 'image' : 'document'}.`,
+    detail: `${displayName(source.path)} is ${withArticle(FORMATS[source.format].label)} ${kindWord(source)}.`,
     hint: `Available: ${available.join(', ')}`,
   })
 }
@@ -522,7 +543,7 @@ export function corruptFormatSource(path: string, format: FormatId, cause: unkno
   return new ForgeError({
     code: 'corrupt-source',
     title: `Damaged ${FORMATS[format].label}`,
-    detail: `${displayName(path)} is a ${FORMATS[format].label} file, but its content could not be read.`,
+    detail: `${displayName(path)} is ${withArticle(FORMATS[format].label)} file, but its content could not be read.`,
     short: `${displayName(path)} could not be read.`,
     hint: 'The file may be incomplete or corrupted.',
     cause,

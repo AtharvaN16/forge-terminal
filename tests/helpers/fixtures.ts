@@ -117,9 +117,10 @@ export async function makeAnimatedGif(dir: string, name: string, frames = 3): Pr
   return path
 }
 
+/** Bytes no format starts with, and not text either: damaged, not merely unsupported. */
 export async function makeCorruptFile(dir: string, name: string): Promise<string> {
   const path = join(dir, name)
-  await writeFile(path, 'this is definitely not an image')
+  await writeFile(path, Buffer.from('00133790fe8001029c5aa5c3', 'hex'))
   return path
 }
 
