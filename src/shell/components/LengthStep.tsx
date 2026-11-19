@@ -2,7 +2,7 @@ import { Box } from 'ink'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { clockOf, parseTime, stepsFor, timeOf } from '../../core/timecode.js'
 import type { MediaInfo } from '../../core/types.js'
-import { blank, type Row, width as widthOf } from '../home-art.js'
+import { blank, HOME_MARGIN, type Row, width as widthOf } from '../home-art.js'
 import { barRow, fieldsRow, handlesRow, type Moving, peaksRows, stepRow } from '../length-art.js'
 import { useTheme } from '../ThemeContext.js'
 import { useKeys } from '../useKeys.js'
@@ -50,7 +50,8 @@ export function LengthStep({
   const palette = useTheme()
   const duration = source.facts?.duration ?? 0
   const steps = stepsFor(duration)
-  const bar = Math.max(20, width - 2)
+  // On the app's margins, as home's band is (2026-10-20).
+  const bar = Math.max(20, width - 2 * HOME_MARGIN)
   const state = useRef({
     start: initial?.start ?? 0,
     end: initial?.end ?? duration,
@@ -162,18 +163,23 @@ export function LengthStep({
   return (
     <Box flexDirection="column" flexGrow={1}>
       <Runs
-        row={[blank(1), ...head, blank(Math.max(1, bar - widthOf(head) - widthOf(pill))), ...pill]}
+        row={[
+          blank(HOME_MARGIN),
+          ...head,
+          blank(Math.max(1, bar - widthOf(head) - widthOf(pill))),
+          ...pill,
+        ]}
       />
       <Box marginTop={1} flexDirection="column">
         {peaksRows({ palette, levels, start, end, duration, width: bar }).map((row, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional
-          <Runs key={i} row={[blank(1), ...row]} />
+          <Runs key={i} row={[blank(HOME_MARGIN), ...row]} />
         ))}
       </Box>
       <Box marginTop={1} flexDirection="column">
         <Runs
           row={[
-            blank(1),
+            blank(HOME_MARGIN),
             ...barRow({
               palette,
               start,
@@ -187,7 +193,7 @@ export function LengthStep({
         />
         <Runs
           row={[
-            blank(1),
+            blank(HOME_MARGIN),
             ...handlesRow({ palette, start, end, duration, width: bar, active: moving }),
           ]}
         />
@@ -195,7 +201,7 @@ export function LengthStep({
       <Box marginTop={1}>
         <Runs
           row={[
-            blank(1),
+            blank(HOME_MARGIN),
             { text: keeps, fg: palette.dim },
             ...(long
               ? [
@@ -208,7 +214,10 @@ export function LengthStep({
       </Box>
       <Box flexGrow={1} />
       <Runs
-        row={[blank(1), ...fieldsRow({ palette, start, end, width: bar, active: moving, typed })]}
+        row={[
+          blank(HOME_MARGIN),
+          ...fieldsRow({ palette, start, end, width: bar, active: moving, typed }),
+        ]}
       />
       <HintBar
         width={width}

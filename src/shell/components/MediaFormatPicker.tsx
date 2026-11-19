@@ -1,7 +1,7 @@
 import { Box } from 'ink'
 import { useRef, useState } from 'react'
 import type { FormatId } from '../../core/types.js'
-import { blank, type Run } from '../home-art.js'
+import { blank, HOME_MARGIN, type Run } from '../home-art.js'
 import {
   mediaBoxes,
   mediaDetailRow,
@@ -72,7 +72,8 @@ export function MediaFormatPicker({
   const detail: Run[] = missing
     ? [{ text: `needs ffmpeg · ${missing}`, fg: palette.dim }]
     : [{ text: mediaHint(chosen), fg: palette.dim }]
-  const span = Math.max(30, width - 2)
+  // On the app's margins, as home's band is (2026-10-20).
+  const span = Math.max(30, width - 2 * HOME_MARGIN)
   return (
     <Box flexDirection="column" flexGrow={1}>
       <Box marginBottom={1}>
@@ -80,10 +81,10 @@ export function MediaFormatPicker({
       </Box>
       {mediaPickerRows({ palette, boxes, chosen, width: span }).map((row, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional
-        <Runs key={i} row={[blank(1), ...row]} />
+        <Runs key={i} row={[blank(HOME_MARGIN), ...row]} />
       ))}
       <Box marginTop={1}>
-        <Runs row={[blank(1), ...mediaDetailRow(palette, chosen, detail)]} />
+        <Runs row={[blank(HOME_MARGIN), ...mediaDetailRow(palette, chosen, detail)]} />
       </Box>
       <HintBar
         width={width}

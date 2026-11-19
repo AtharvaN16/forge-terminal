@@ -4,9 +4,17 @@ import stringWidth from 'string-width'
 import { describe, expect, it, vi } from 'vitest'
 import { gridLayout, PageGrid } from '../../src/shell/components/PageGrid.js'
 
+/** The grid sits on the app's margin (QA 06 #8); measured from the margin. */
+const unmargin = (frame: string) =>
+  frame
+    .split('\n')
+    .map((l) => (l.startsWith('  ') ? l.slice(2) : l))
+    .join('\n')
 const lines = (props: Record<string, unknown>) => {
   const { lastFrame } = render(createElement(PageGrid, props as never))
-  return (lastFrame() ?? '').split('\n').filter((l) => l.trim() !== '')
+  return unmargin(lastFrame() ?? '')
+    .split('\n')
+    .filter((l) => l.trim() !== '')
 }
 
 const ESC = String.fromCharCode(27)
@@ -400,7 +408,7 @@ describe('PageGrid focus without colour', () => {
   })
 
   it('draws the focused cell in a heavy frame and every other cell in the light one', () => {
-    const rows = (frameOf({ mode: 'cell' }).lastFrame() ?? '').split('\n')
+    const rows = unmargin(frameOf({ mode: 'cell' }).lastFrame() ?? '').split('\n')
     const top = rows.find((l) => l.includes('╮') || l.includes('┓')) ?? ''
     const numbers = rows.find((l) => l.includes(' 1 ')) ?? ''
     const bottom = rows.find((l) => l.includes('╯') || l.includes('┛')) ?? ''
@@ -441,16 +449,19 @@ describe('PageGrid focus without colour', () => {
       const bottom = lines.find((l) => l.includes('╯')) ?? ''
       return { top: top.indexOf('▼'), bottom: bottom.indexOf('▲') }
     }
-    const before = markers(lastFrame() ?? '')
+    const before = markers(unmargin(lastFrame() ?? ''))
     expect(before.top).toBeGreaterThan(-1)
     expect(before.bottom).toBe(before.top)
     // The marker sits over the gap's own glyph on the number line.
-    const numbers = (lastFrame() ?? '').split('\n').find((l) => l.includes(' 1 ')) ?? ''
+    const numbers =
+      unmargin(lastFrame() ?? '')
+        .split('\n')
+        .find((l) => l.includes(' 1 ')) ?? ''
     expect(numbers[before.top]).toBe('┆')
 
     stdin.write(RIGHT)
     await settle()
-    const after = markers(lastFrame() ?? '')
+    const after = markers(unmargin(lastFrame() ?? ''))
     expect(after.top).toBeGreaterThan(before.top)
     expect((lastFrame() ?? '').split('▼')).toHaveLength(2) // only ever one
   })
