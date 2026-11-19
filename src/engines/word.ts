@@ -6,17 +6,14 @@ import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { writeAtomic } from '../core/atomic.js'
 import { conversionFailed, encryptedSource } from '../core/errors.js'
+import type { PageText } from '../core/transcribe/page-text.js'
 import type { DocumentInfo, FormatId, Job, Progress, Result, Warning } from '../core/types.js'
+import { xmlLegal } from '../core/xml.js'
 import { readHead } from './head.js'
-import {
-  loadAdmZip,
-  loadCfb,
-  loadDocx,
-  loadMammoth,
-  loadPdfLib,
-  loadWordExtractor,
-} from './libs.js'
+import { loadAdmZip, loadCfb, loadDocx, loadMammoth, loadWordExtractor } from './libs.js'
+import { type Paper, pagesPdf } from './pages-pdf.js'
 import { extractPdfText } from './pdfium.js'
+import type { Deps } from './system-fonts.js'
 import type { Engine } from './types.js'
 
 const execFileAsync = promisify(execFile)
@@ -263,65 +260,51 @@ export async function extractPlainText(source: DocumentInfo): Promise<string[]> 
   )
 }
 
-const PDF_PAGE_WIDTH = 612
-const PDF_PAGE_HEIGHT = 792
-const PDF_MARGIN = 54
-const PDF_FONT_SIZE = 11
-const PDF_LINE_HEIGHT = 14
+/** US Letter with a 54 pt margin: the fallback's page since it was first written. */
+const LETTER: Paper = { width: 612, height: 792, margin: 54 }
+
+export interface LayoutOptions {
+  /** The PDF's title: the source's name. */
+  title?: string
+  /** Where fonts come from: the computer's own, unless a test says otherwise. */
+  fonts?: Deps
+}
 
 /**
  * Lays plain paragraphs out on US Letter pages with one font, one size, no
  * headings, no lists — deliberately plain (spec §3's "genuinely plain"
- * decision). Word-wrapping measures real glyph widths via pdf-lib's
- * Helvetica metrics rather than guessing a character count per line.
+ * decision). The page is set by `pagesPdf`, the writer transcripts use where
+ * Apple's helper is not: Noto Sans for Latin, Greek and Cyrillic, and per
+ * character the computer's own font for Chinese, Japanese, Korean, Arabic,
+ * Hebrew, Thai and symbols; Arabic is joined and right-to-left lines run right
+ * to left. Hindi and the other scripts that must be rearranged to be read are
+ * not looked for: drawn letter by letter when a font already taken has them,
+ * else as boxes, as is a colour emoji. Nothing fails the document.
  */
-export async function layoutAsPdf(paragraphs: string[]): Promise<Uint8Array> {
-  const { PDFDocument, StandardFonts } = await loadPdfLib()
-  const doc = await PDFDocument.create()
-  const font = await doc.embedFont(StandardFonts.Helvetica)
-  const maxWidth = PDF_PAGE_WIDTH - PDF_MARGIN * 2
-
-  let page = doc.addPage([PDF_PAGE_WIDTH, PDF_PAGE_HEIGHT])
-  let y = PDF_PAGE_HEIGHT - PDF_MARGIN
-
-  const newPage = () => {
-    page = doc.addPage([PDF_PAGE_WIDTH, PDF_PAGE_HEIGHT])
-    y = PDF_PAGE_HEIGHT - PDF_MARGIN
-  }
-
+export async function layoutAsPdf(
+  paragraphs: string[],
+  opts: LayoutOptions = {},
+): Promise<Uint8Array> {
+  const pages: PageText = [[]]
   for (const paragraph of paragraphs) {
-    if (paragraph === PAGE_BREAK) {
-      newPage()
-      continue
-    }
-
-    let line = ''
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-      const candidate = line ? `${line} ${word}` : word
-      if (line && font.widthOfTextAtSize(candidate, PDF_FONT_SIZE) > maxWidth) {
-        if (y < PDF_MARGIN) newPage()
-        page.drawText(line, { x: PDF_MARGIN, y, size: PDF_FONT_SIZE, font })
-        y -= PDF_LINE_HEIGHT
-        line = word
-      } else {
-        line = candidate
-      }
-    }
-    if (line) {
-      if (y < PDF_MARGIN) newPage()
-      page.drawText(line, { x: PDF_MARGIN, y, size: PDF_FONT_SIZE, font })
-      y -= PDF_LINE_HEIGHT
-    }
+    if (paragraph === PAGE_BREAK) pages.push([])
+    else pages.at(-1)?.push({ kind: 'paragraph', text: paragraph })
   }
-
-  return doc.save()
+  return pagesPdf(pages, {
+    title: opts.title ?? '',
+    paper: LETTER,
+    ...(opts.fonts ? { fonts: opts.fonts } : {}),
+  })
 }
 
-/** One docx paragraph per line, `PAGE_BREAK` sentinels becoming real page breaks. */
+/**
+ * One docx paragraph per line, `PAGE_BREAK` sentinels becoming real page
+ * breaks. A PDF's text can hold control characters, which XML cannot: they go.
+ */
 export async function buildDocx(paragraphs: string[]): Promise<Buffer> {
   const { Document: DocxDocument, Packer, PageBreak, Paragraph } = await loadDocx()
   const children = paragraphs.map((p) =>
-    p === PAGE_BREAK ? new Paragraph({ children: [new PageBreak()] }) : new Paragraph(p),
+    p === PAGE_BREAK ? new Paragraph({ children: [new PageBreak()] }) : new Paragraph(xmlLegal(p)),
   )
   const doc = new DocxDocument({ sections: [{ children }] })
   return Packer.toBuffer(doc)
@@ -434,7 +417,10 @@ async function run(job: Job, onPhase: (p: Progress) => void): Promise<Result> {
       bytes = await runSoffice(soffice, source.path, job.target)
     } else {
       const paragraphs = await extractPlainText(source)
-      bytes = job.target === 'pdf' ? await layoutAsPdf(paragraphs) : await buildDocx(paragraphs)
+      bytes =
+        job.target === 'pdf'
+          ? await layoutAsPdf(paragraphs, { title: basename(source.path, extname(source.path)) })
+          : await buildDocx(paragraphs)
       warnings.push(basicFidelityWarning())
     }
   } catch (e) {

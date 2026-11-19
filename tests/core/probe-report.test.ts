@@ -2,12 +2,13 @@ import { cp, mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import AdmZip from 'adm-zip'
 import { describe, expect, it } from 'vitest'
 import { actionsFor } from '../../src/core/actions/index.js'
 import { rasterises, targetIdsFor } from '../../src/core/capabilities.js'
 import { describeSource, probeFiles } from '../../src/core/probe-report.js'
 import { probe } from '../../src/engines/registry.js'
-import { makeJpeg, makePdf, makePng, makeTempDir } from '../helpers/fixtures.js'
+import { makeDocx, makeJpeg, makePdf, makePng, makeTempDir } from '../helpers/fixtures.js'
 
 const LOCKED = fileURLToPath(new URL('../fixtures/locked-hunter2.pdf', import.meta.url))
 
@@ -34,6 +35,17 @@ describe('describeSource', () => {
     expect(report.actions).toEqual(expect.arrayContaining(['split', 'extract', 'delete', 'rotate']))
     // Merge needs two or more files, so it never applies to one.
     expect(report.actions).not.toContain('merge')
+  })
+
+  it('leaves the page count out when a Word file does not say it (QA: "0 pages")', async () => {
+    const dir = await makeTempDir()
+    const path = await makeDocx(dir, 'a.docx')
+    const zip = new AdmZip(path)
+    zip.deleteFile('docProps/app.xml')
+    zip.writeZip(path)
+    const report = describeSource(await probe(path))
+    expect(report).toMatchObject({ kind: 'document', format: 'docx' })
+    expect(report.pages).toBeUndefined()
   })
 
   it('says when a PDF is encrypted', async () => {

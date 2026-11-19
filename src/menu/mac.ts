@@ -1,3 +1,4 @@
+import { xmlLegal } from '../core/xml.js'
 import type { MenuItem, MenuKind } from './items.js'
 
 /**
@@ -16,7 +17,8 @@ import type { MenuItem, MenuKind } from './items.js'
 /** Plist values: enough of the format for these two files. */
 type Plist = string | number | boolean | Plist[] | { [key: string]: Plist }
 
-const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const xml = (s: string) =>
+  xmlLegal(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 function plistValue(v: Plist, indent: string): string {
   if (typeof v === 'string') return `${indent}<string>${xml(v)}</string>`

@@ -69,7 +69,14 @@ export function describeSource(
       ...can,
     }
   }
-  return { ...common, pages: source.pages, encrypted: source.encrypted, ...can }
+  // A Word file's page count is the one Word cached when it saved; 0 means it
+  // saved none (textutil, Google Docs), so none is said.
+  return {
+    ...common,
+    ...(source.pages > 0 ? { pages: source.pages } : {}),
+    encrypted: source.encrypted,
+    ...can,
+  }
 }
 
 /**

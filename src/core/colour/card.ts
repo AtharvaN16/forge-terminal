@@ -1,3 +1,4 @@
+import { xmlLegal } from '../xml.js'
 import { hueName } from './names.js'
 import type { Group } from './palette.js'
 import { DEFAULT_STEPS, type Step, type StepSpec } from './scale.js'
@@ -21,7 +22,11 @@ export interface CardItem {
 }
 
 const esc = (s: string): string =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  xmlLegal(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 const slug = (s: string): string =>
   s
     .toLowerCase()
