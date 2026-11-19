@@ -60,7 +60,7 @@ describe('presets, from Done', () => {
     app.stdin.write('p')
     await until(app, '─ Save as preset ─')
     // The chain it keeps, first, in its own block.
-    expect(plain(app.lastFrame())).toMatch(/│ {5}PNG ─▸ JPEG 80 +│/)
+    expect(plain(app.lastFrame())).toMatch(/│ {5}PNG ─▸ JPEG 82 +│/)
     for (const ch of 'webblog') {
       app.stdin.write(ch)
       await settle(30)
@@ -69,7 +69,7 @@ describe('presets, from Done', () => {
     await until(app, 'p ✓ webblog')
     const { prefs } = await loadPreferences()
     const saved = prefs.presets?.find((p) => p.name === 'webblog')
-    expect(saved).toEqual({ name: 'webblog', steps: { to: 'jpeg', quality: 80 }, saveTo: dir })
+    expect(saved).toEqual({ name: 'webblog', steps: { to: 'jpeg', quality: 82 }, saveTo: dir })
   }, 30_000)
 
   it('does one more thing with e — Resize, on its own screen — and comes back to Done, the chain one longer', async () => {
@@ -87,7 +87,7 @@ describe('presets, from Done', () => {
       await settle(30)
     }
     app.stdin.write(ENTER)
-    await until(app, 'PNG ─▸ JPEG 80 ─▸ 32 wide ─▸')
+    await until(app, 'PNG ─▸ JPEG 82 ─▸ 32 wide ─▸')
     expect(plain(app.lastFrame())).toContain('↵ Home')
     expect((await sharp(join(dir, 'test.jpg')).metadata()).width).toBe(32)
     // And Continue editing now offers to undo it.

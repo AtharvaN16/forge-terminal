@@ -244,6 +244,63 @@ export function KeyRule({ width }: { width: number }) {
   )
 }
 
+/** The caps and their words, from the row's first column. A pair with no word is its key alone. */
+function mainWidth(main: readonly Pair[], lead: number, cap: (key: string) => string): number {
+  return main.reduce(
+    (n, [key, word], i) =>
+      n + (i ? 2 : 0) + stringWidth(cap(key)) + (word ? 1 + stringWidth(word) : 0),
+    lead,
+  )
+}
+
+const footWidthText = (foot: readonly Pair[]) =>
+  foot.map(([key, word]) => (word ? `${key} ${word}` : key)).join(' · ')
+
+const isArrows = (key: string) => /^[←→↑↓]+$/.test(key)
+const isMode = (key: string) => /^\d–\d$/.test(key)
+
+/**
+ * A key row made to fit `width` on one line (B6, 2026-11): whole pairs go, in
+ * priority order — the footnote's quit, then its mode keys and anything else
+ * in it but esc; then the arrows lose their words; then the screen's own keys
+ * from the right. ↵ and esc always stay, with their words. What still does
+ * not fit is cut at the window's edge, as before — never wrapped.
+ */
+export function fitKeys({
+  main,
+  foot,
+  width,
+  lead,
+  cap,
+}: {
+  main: readonly Pair[]
+  foot: readonly Pair[]
+  width: number
+  lead: number
+  cap: (key: string) => string
+}): KeySet {
+  let m = [...main]
+  let f = [...foot]
+  const fits = () =>
+    mainWidth(m, lead, cap) + 3 + stringWidth(footWidthText(f)) + HOME_MARGIN <= width
+  const dropFoot = (which: (key: string) => boolean) => {
+    for (let i = f.length - 1; i >= 0 && !fits(); i--) {
+      const pair = f[i]
+      if (pair && which(pair[0])) f = f.filter((_, j) => j !== i)
+    }
+  }
+  dropFoot((key) => key === 'ctrl-c')
+  dropFoot(isMode)
+  dropFoot((key) => key !== 'esc')
+  if (!fits()) m = m.map(([key, word]) => (isArrows(key) ? [key, ''] : [key, word]))
+  const kept = (key: string) => key === '↵' || key === 'esc'
+  for (let i = m.length - 1; i >= 0 && !fits(); i--) {
+    const pair = m[i]
+    if (pair && !kept(pair[0])) m = m.filter((_, j) => j !== i)
+  }
+  return { main: m, foot: f }
+}
+
 export function KeyRow({
   main,
   foot,
@@ -280,13 +337,11 @@ export function KeyRow({
   const isDown = (key: string) =>
     !off.includes(key) && (key === pressed || on.includes(key) || keyIsDown(key))
 
-  const left = main.reduce(
-    (n, [key, word], i) => n + (i ? 2 : 0) + stringWidth(cap(key)) + 1 + stringWidth(word),
-    lead,
-  )
-  let shown = [...foot]
+  const fitted = fitKeys({ main, foot, width, lead, cap })
+  const left = mainWidth(fitted.main, lead, cap)
+  const shown = fitted.foot
   // A footnote item with no word is a sentence on its own.
-  const footText = () => shown.map(([key, word]) => (word ? `${key} ${word}` : key)).join(' · ')
+  const footText = () => footWidthText(shown)
   // The note only on a row with no keys — beside ↵ transcribe it reads as one
   // of them (2026-10-22) — and only where the whole footnote still fits beside
   // it. The footnote ends on the margin, the block's last column.
@@ -295,11 +350,6 @@ export function KeyRow({
     note !== undefined &&
     main.length === 0 &&
     left + noteWidth + 1 + stringWidth(footText()) + HOME_MARGIN <= width
-  while (
-    shown.length > 0 &&
-    left + (said ? noteWidth + 1 : 3) + stringWidth(footText()) + HOME_MARGIN > width
-  )
-    shown = shown.slice(0, -1)
   const gap = Math.max(
     1,
     width - left - (said ? noteWidth : 0) - stringWidth(footText()) - HOME_MARGIN,
@@ -309,13 +359,19 @@ export function KeyRow({
     <Box flexShrink={0}>
       <Text wrap="truncate">
         {' '.repeat(lead)}
-        {main.map(([key, word], i) => (
+        {fitted.main.map(([key, word], i) => (
           <Text key={key}>
             {i ? '  ' : ''}
             <Text
               backgroundColor={capped ? palette.keycapBg : undefined}
               color={colourProp(
-                isDown(key) ? palette.brand : off.includes(key) ? palette.border : palette.fg,
+                isDown(key)
+                  ? palette.brand
+                  : off.includes(key)
+                    ? palette.border
+                    : capped
+                      ? (palette.keycapFg ?? palette.fg)
+                      : palette.fg,
               )}
               bold={!off.includes(key) || isDown(key)}
               // No fill to colour: without colour the key is reversed instead.
@@ -323,9 +379,11 @@ export function KeyRow({
             >
               {cap(key)}
             </Text>
-            <Text
-              color={colourProp(off.includes(key) ? palette.border : palette.dim)}
-            >{` ${word}`}</Text>
+            {word ? (
+              <Text
+                color={colourProp(off.includes(key) ? palette.border : palette.dim)}
+              >{` ${word}`}</Text>
+            ) : null}
           </Text>
         ))}
         {said ? <Text color={colourProp(palette.larger)}>{note}</Text> : null}

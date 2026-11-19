@@ -6,6 +6,19 @@ export type WidthBand = 'compact' | 'normal' | 'wide'
  * pickers under it keep their band to the same width, so the two line up. */
 export const CARD_WIDTH = 52
 
+/**
+ * The smallest window the app lays out in, measured (B7, 2026-11): home's
+ * tab row needs 74 columns to show every mode, and home's drop zone and the
+ * format picker need 18 rows. Below either the app draws one line asking for
+ * a bigger window, and redraws itself when it gets one.
+ */
+export const MIN_COLUMNS = 74
+export const MIN_ROWS = 18
+
+export function windowTooSmall(columns: number, rows: number): boolean {
+  return columns < MIN_COLUMNS || rows < MIN_ROWS
+}
+
 /** Spec §13: <60 compact, 60-100 normal, >100 wide. */
 export function bandFor(columns: number): WidthBand {
   if (columns < 60) return 'compact'

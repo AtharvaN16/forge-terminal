@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { lastSegment } from '../../utils/last-segment.js'
 import { invalidArguments } from '../errors.js'
-import { FORMATS, primaryExtension } from '../formats.js'
+import { FORMATS, openingQuality, primaryExtension } from '../formats.js'
 import { fitName } from '../output-path.js'
 import type { DocumentInfo, ImageInfo, MediaInfo, SourceInfo } from '../types.js'
 import { destinationOption } from './destination.js'
@@ -121,7 +121,7 @@ export const compressAction: Action = {
               id: 'quality',
               label: 'Quality',
               ...POINTS,
-              default: pointFor(prefs.quality),
+              default: pointFor(openingQuality(source.format, prefs.quality)),
               points: true,
             }
           : {
@@ -131,7 +131,7 @@ export const compressAction: Action = {
               min: 1,
               max: 100,
               step: 5,
-              default: prefs.quality,
+              default: openingQuality(source.format, prefs.quality),
             },
       )
     } else if (values.mode === 'size') {

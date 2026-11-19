@@ -26,7 +26,7 @@ import {
   type KindId,
   kindTargets,
 } from '../../core/folder.js'
-import { FORMATS } from '../../core/formats.js'
+import { FORMATS, openingQuality } from '../../core/formats.js'
 import type { FormatId, Job, Result } from '../../core/types.js'
 import { describeSize, formatBytes, parseSize } from '../../core/units.js'
 import {
@@ -213,7 +213,13 @@ const METHODS = [
 ] as const
 
 /** The quality slider for every file: a PNG's or GIF's three points when that is all there is. */
-function qualitySpec(scan: FolderScan, quality: number) {
+function qualitySpec(scan: FolderScan, set: number | undefined) {
+  // One format in the batch: its own default, as one file's slider opens.
+  const formats = new Set(scan.sources.map((s) => s.format))
+  const quality = openingQuality(
+    formats.size === 1 ? (scan.sources[0]?.format as FormatId | undefined) : undefined,
+    set,
+  )
   const points = scan.sources.every(
     (s) => s.kind === 'image' && FORMATS[s.format].quantisable === true,
   )

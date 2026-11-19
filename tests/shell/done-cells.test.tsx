@@ -167,7 +167,7 @@ describe('the bar draws itself once (M5a)', () => {
 
   it('is at rest from the first frame with motion off', () => {
     setMotionForTests(false)
-    expect(strip(screen(cv))).toContain('47.4 KB saved · 38.9% smaller')
+    expect(strip(screen(cv))).toContain('47.4 KB saved · 39% smaller')
   })
 })
 

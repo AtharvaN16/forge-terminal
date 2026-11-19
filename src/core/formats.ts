@@ -292,3 +292,15 @@ export function primaryExtension(id: FormatId): string {
   if (!ext) throw new Error(`format ${id} declares no extensions`)
   return ext
 }
+
+/** Where a quality slider opens for a format with no default of its own (PNG's points, a PDF). */
+const FALLBACK_QUALITY = 80
+
+/**
+ * The quality a slider opens on for `format`: the user's own when they set
+ * one in the config, otherwise the format's own default — the number the CLI
+ * encodes at when no --quality is given.
+ */
+export function openingQuality(format: FormatId | undefined, set: number | undefined): number {
+  return set ?? (format ? FORMATS[format].defaultQuality : undefined) ?? FALLBACK_QUALITY
+}

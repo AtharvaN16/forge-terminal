@@ -15,6 +15,7 @@ import {
   makePng,
   makeTempDir,
 } from '../helpers/fixtures.js'
+import { makeDng } from '../helpers/raw.js'
 
 async function image(path: string): Promise<ImageInfo> {
   const info = await probe(path)
@@ -29,6 +30,34 @@ async function doc(path: string): Promise<DocumentInfo> {
 }
 
 const options = { background: '#ffffff', keepMetadata: false }
+
+describe.skipIf(process.platform !== 'darwin')('a HEIC or camera RAW to PDF (B3)', () => {
+  it('makes a one-page PDF sized to the photo', async () => {
+    const heic = join(process.cwd(), 'tests', 'fixtures', 'heic', 'small.heic')
+    for (const path of [heic, await makeDng(await makeTempDir(), 'shot.dng')]) {
+      const dir = await makeTempDir()
+      const info = await image(path)
+      const out = join(dir, 'a.pdf')
+      await pdfEngine.run(
+        { op: 'convert', sources: [info], outputs: [out], target: 'pdf', options },
+        () => {},
+      )
+      const doc = await PDFDocument.load(await readFile(out))
+      expect(doc.getPageCount()).toBe(1)
+      const { width, height } = doc.getPage(0).getSize()
+      expect([Math.round(width), Math.round(height)]).toEqual([info.width, info.height])
+    }
+  })
+
+  it('merges a HEIC with a JPEG, a page each', async () => {
+    const dir = await makeTempDir()
+    const heic = await image(join(process.cwd(), 'tests', 'fixtures', 'heic', 'small.heic'))
+    const jpeg = await image(await makeJpeg(dir, 'a.jpg'))
+    const out = join(dir, 'both.pdf')
+    await pdfEngine.run({ op: 'merge', sources: [heic, jpeg], outputs: [out] }, () => {})
+    expect((await PDFDocument.load(await readFile(out))).getPageCount()).toBe(2)
+  })
+})
 
 describe('images to PDF', () => {
   it('makes a one-page PDF sized to the image', async () => {

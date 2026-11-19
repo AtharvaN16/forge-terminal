@@ -14,6 +14,7 @@ import type {
   Warning,
 } from '../core/types.js'
 import { displayName } from '../utils/display-path.js'
+import { decodedInput } from './decoded.js'
 import { readHead } from './head.js'
 import { lazy, loadPdfLib, loadSharp } from './libs.js'
 import type { Engine, Measurer } from './types.js'
@@ -33,6 +34,9 @@ const READS: ReadonlySet<FormatId> = new Set<FormatId>([
   'avif',
   'gif',
   'tiff',
+  // Decoded by the system first, as for every other target (engines/decoded.ts).
+  'heic',
+  'raw',
 ])
 const WRITES: ReadonlySet<FormatId> = new Set<FormatId>(['pdf'])
 
@@ -166,6 +170,16 @@ async function embedBytes(doc: PDFDocument, source: ImageInfo, raw: Buffer) {
 }
 
 /**
+ * A picture's bytes for `embedBytes`: the file, or — for HEIC and camera RAW,
+ * which Sharp cannot open — the PNG the system decoded it to. That PNG keeps
+ * the photo's orientation as EXIF, so `embedBytes` still rotates it.
+ */
+async function pixelsOf(source: ImageInfo): Promise<Buffer> {
+  const input = await decodedInput(source.path, source.format)
+  return typeof input === 'string' ? readFile(input) : input
+}
+
+/**
  * One page, sized to the image, holding the whole image at its native
  * resolution — the inbound half of phase 4a. `outputs`/`sources` are single
  * because `convert` is defined that way (see `core/types.ts`); a multi-image
@@ -212,7 +226,7 @@ async function imageToPdf(
   }
 
   onPhase({ phase: 'reading' })
-  const raw = await readFile(source.path)
+  const raw = await pixelsOf(source)
 
   onPhase({ phase: 'encoding' })
   const pdfLib = await loadPdfLib()
@@ -248,7 +262,7 @@ async function merge(
             `${FORMATS.pdf.label} cannot animate. Only the first frame was merged.`,
         })
       }
-      const embedded = await embedBytes(out, source, await readFile(source.path))
+      const embedded = await embedBytes(out, source, await pixelsOf(source))
       const page = out.addPage([embedded.width, embedded.height])
       page.drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height })
       continue

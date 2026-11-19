@@ -41,7 +41,7 @@ export async function runConfig(intent: ConfigIntent): Promise<ConfigResult> {
     const lines = [
       `output    ${prefs.defaultOutput}`,
       `theme     ${prefs.theme ?? 'not set'}`,
-      `quality   ${prefs.quality}`,
+      `quality   ${prefs.quality ?? 'not set'}`,
       `update-check ${prefs.updateCheck === false ? 'off' : 'on'}`,
       '',
       configPath(),
@@ -55,7 +55,7 @@ export async function runConfig(intent: ConfigIntent): Promise<ConfigResult> {
       config: {
         output: prefs.defaultOutput,
         theme: prefs.theme ?? null,
-        quality: prefs.quality,
+        quality: prefs.quality ?? null,
         'update-check': prefs.updateCheck === false ? 'off' : 'on',
         path: configPath(),
       },

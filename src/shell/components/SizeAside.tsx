@@ -1,4 +1,4 @@
-import { formatBytes } from '../../core/units.js'
+import { formatBytes, wholePercentChange } from '../../core/units.js'
 import { Text } from '../Text.js'
 import { useTheme } from '../ThemeContext.js'
 import { colourProp } from '../theme.js'
@@ -39,14 +39,15 @@ export function SizeAside({
     return <Shimmer text="measuring…" base={palette.dim} highlight={palette.fg} />
   }
 
-  const ratio = sourceBytes > 0 ? size.bytes / sourceBytes : 1
-  const pct = Math.round(Math.abs(1 - ratio) * 100)
+  // The same whole percent Done will say for this file.
+  const { pct, direction } =
+    sourceBytes > 0 ? wholePercentChange(sourceBytes, size.bytes) : { pct: 0, direction: 'same' }
   const [phrase, colour] =
     noBigger && size.bytes >= sourceBytes
       ? ['cannot compress more', palette.larger]
-      : pct === 0
+      : direction === 'same'
         ? ['about the same', palette.dim]
-        : ratio < 1
+        : direction === 'smaller'
           ? [`${pct}% smaller`, palette.ok]
           : [`${pct}% larger`, palette.larger]
   return (

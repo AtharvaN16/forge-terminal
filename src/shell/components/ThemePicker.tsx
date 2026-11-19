@@ -2,16 +2,16 @@ import { Box } from 'ink'
 import { HOME_MARGIN } from '../home-art.js'
 import { Text } from '../Text.js'
 import { ThemeProvider, useTheme } from '../ThemeContext.js'
-import { menuPalette, modeGradient, NEUTRAL } from '../theme.js'
+import { FIRST_RUN, menuPalette, modeGradient } from '../theme.js'
 import { HeaderBar } from './HeaderBar.js'
 import { ScreenKeys, useInMenu } from './MenuPopup.js'
 import { Select } from './Select.js'
 
 /**
- * Rendered before any theme is known, so it wraps itself in NEUTRAL rather
- * than inheriting the ambient palette: at this moment we genuinely do not
- * know the terminal's background, and NEUTRAL sets no background fill and no
- * foreground, which makes it legible on either. Reopened with /theme, the
+ * Rendered before any theme is known, so it wraps itself in FIRST_RUN (NEUTRAL
+ * with filled key caps) rather than inheriting the ambient palette: at this
+ * moment we genuinely do not know the terminal's background, and NEUTRAL sets
+ * no background fill and no foreground, which makes it legible on either. Reopened with /theme, the
  * theme is known — and light paints its canvas, where NEUTRAL's terminal
  * colours could be light on white — so it keeps the current palette.
  *
@@ -33,7 +33,7 @@ export function ThemePicker({
   // In the / menu's popup, which draws the bar (named "Theme") and the blank row under it.
   const inMenu = useInMenu()
   return (
-    <ThemeProvider palette={current.name === 'neutral' ? NEUTRAL : menuPalette(current)}>
+    <ThemeProvider palette={current.name === 'neutral' ? FIRST_RUN : menuPalette(current)}>
       <Box flexDirection="column" flexGrow={1}>
         {inMenu ? null : onCancel ? (
           <ThemeBar width={width} />

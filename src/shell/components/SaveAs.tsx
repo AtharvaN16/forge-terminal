@@ -417,7 +417,10 @@ export function SaveAs({
       ? [
           ['↵', 'save'],
           ['↑↓', 'folder'],
-          ['tab', 'make default'],
+          // Not on the default already, where tab does nothing (B9).
+          ...(folders[index] && folders[index]?.value !== defaultPath
+            ? ([['tab', 'make default']] as Array<[string, string]>)
+            : []),
         ]
       : path === '' || (filter && folders.length === 0)
         ? [['↑', 'folders']]
@@ -434,7 +437,14 @@ export function SaveAs({
   const foot: Array<[string, string]> = making
     ? [['ctrl-c', 'quit']]
     : [
-        ['esc', onPath && path !== '' ? 'clear path' : 'back'],
+        [
+          'esc',
+          onPath && path !== ''
+            ? 'clear path'
+            : nameFocus && name !== '' && name !== proposed
+              ? 'clear'
+              : 'back',
+        ],
         ['ctrl-c', 'quit'],
       ]
 

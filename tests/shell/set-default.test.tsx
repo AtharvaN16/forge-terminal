@@ -75,8 +75,11 @@ describe('making a destination the default', () => {
     expect(tagged(lastFrame())).toHaveLength(1)
   })
 
-  it('offers the key in the hints', async () => {
-    const { lastFrame } = await toDestination()
+  it('offers the key in the hints, on a folder that is not the default already (B9)', async () => {
+    const { stdin, lastFrame } = await toDestination()
+    expect(lastFrame() ?? '').not.toContain('make default')
+    stdin.write(DOWN)
+    await settle()
     expect(lastFrame() ?? '').toContain('make default')
   })
 

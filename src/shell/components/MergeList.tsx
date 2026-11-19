@@ -50,6 +50,8 @@ export interface MergeListProps {
    * gets said about it back at the hub is a real number.
    */
   onTooFew: (remaining: number) => void
+  /** `x` took this file off the list: it leaves the stage too, so the card above says what is left. */
+  onRemove?: ((source: SourceInfo) => void) | undefined
   /** The list as it stands after every move, sort or removal, for whatever counts it (the title). */
   onOrderChange?: ((ordered: SourceInfo[]) => void) | undefined
   /**
@@ -79,6 +81,7 @@ export function MergeList({
   onSubmit,
   onCancel,
   onTooFew,
+  onRemove,
   onOrderChange,
   heldIndex,
 }: MergeListProps) {
@@ -188,6 +191,7 @@ export function MergeList({
     orderRef.current = next
     setOrder(next)
     baseRef.current = baseRef.current.filter((s) => s.path !== removed.path)
+    onRemove?.(removed)
     if (next.length < 2) {
       onTooFew(next.length)
       return

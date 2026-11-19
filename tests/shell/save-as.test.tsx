@@ -117,10 +117,27 @@ describe('Save as (V10c): the block', () => {
     expect(raw).toContain(`48;2;${rgb(tint)}`)
   })
 
-  it('offers save, folder and make default, with back and quit as the footnote', () => {
-    expect(keyRow(render(<Harness />).lastFrame())).toMatch(
+  it('offers save, folder and make default, with back and quit as the footnote', async () => {
+    const { stdin, lastFrame } = render(<Harness initialName="" />)
+    // On the default (Desktop): tab would do nothing there, so it is not offered (B9).
+    expect(keyRow(lastFrame())).toMatch(/^ {3}↵ {2}save {3}↑↓ {2}folder +esc back · ctrl-c quit$/)
+    stdin.write(DOWN)
+    await settle()
+    expect(keyRow(lastFrame())).toMatch(
       /^ {3}↵ {2}save {3}↑↓ {2}folder {3}tab {2}make default +esc back · ctrl-c quit$/,
     )
+  })
+
+  it('says esc back while the name is the suggestion, and esc clear once typed (B1)', async () => {
+    expect(keyRow(render(<Harness initialName="test" />).lastFrame())).toMatch(/esc back · /)
+    const { stdin, lastFrame } = render(<Harness initialName="" />)
+    expect(keyRow(lastFrame())).toMatch(/esc back · /)
+    stdin.write('x')
+    await settle()
+    expect(keyRow(lastFrame())).toMatch(/esc clear · /)
+    stdin.write(ESC)
+    await settle()
+    expect(keyRow(lastFrame())).toMatch(/esc back · /)
   })
 
   it('draws a folder that is not made yet like every other folder', async () => {

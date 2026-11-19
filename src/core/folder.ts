@@ -3,7 +3,7 @@ import { extname, join, resolve } from 'node:path'
 import { probe } from '../engines/registry.js'
 import { targetIdsFor } from './capabilities.js'
 import { isForgeError } from './errors.js'
-import { FORMATS } from './formats.js'
+import { FORMATS, openingQuality } from './formats.js'
 import type { InputFailure } from './resolve.js'
 import { defaultConcurrency, pool } from './run.js'
 import type { FormatId, SourceInfo } from './types.js'
@@ -258,17 +258,24 @@ export async function readFolderFile(path: string): Promise<FolderFileRead> {
 }
 
 /**
- * Every format some file of the kind can become, in the formats' own order.
- * The union, not the intersection: a folder that already holds WebPs must
- * still offer WebP for its JPEGs; the WebPs are left alone as "already WebP".
+ * The formats every file of the kind can become or already is, and at least
+ * one is not, in the formats' own order (2026-11, B3). A folder that already
+ * holds WebPs still offers WebP for its JPEGs — the WebPs are left alone as
+ * "already WebP" — but a format only one file can become (a GIF's MP4 among
+ * photos) is not offered: picking it failed every other file.
  */
 export function kindTargets(sources: SourceInfo[]): FormatId[] {
-  const can = new Set(sources.flatMap((s) => targetIdsFor(s).filter((t) => t !== s.format)))
-  return (Object.keys(FORMATS) as FormatId[]).filter((id) => can.has(id))
+  const fits = (id: FormatId) =>
+    sources.every((s) => s.format === id || targetIdsFor(s).includes(id)) &&
+    sources.some((s) => s.format !== id)
+  return (Object.keys(FORMATS) as FormatId[]).filter(fits)
 }
 
 /** The answer a kind starts with: WebP for images, PNG at 150 dpi for PDFs, else the first. */
-export function defaultAnswer(sources: SourceInfo[], quality: number): KindAnswer | undefined {
+export function defaultAnswer(
+  sources: SourceInfo[],
+  quality: number | undefined,
+): KindAnswer | undefined {
   const targets = kindTargets(sources)
   const first = sources[0]
   const preferred: FormatId | undefined =
@@ -278,10 +285,17 @@ export function defaultAnswer(sources: SourceInfo[], quality: number): KindAnswe
   return answerFor(sources, target, quality)
 }
 
-/** The answer for `target`, with the setting that target asks for at its default. */
-export function answerFor(sources: SourceInfo[], target: FormatId, quality: number): KindAnswer {
+/**
+ * The answer for `target`, with the setting that target asks for at its
+ * default. `quality` is the user's own; left out, the target's default.
+ */
+export function answerFor(
+  sources: SourceInfo[],
+  target: FormatId,
+  quality: number | undefined,
+): KindAnswer {
   const answer: KindAnswer = { target }
-  if (FORMATS[target].lossy) answer.quality = quality
+  if (FORMATS[target].lossy) answer.quality = openingQuality(target, quality)
   if (
     sources.some((s) => s.kind === 'document' && s.format === 'pdf') &&
     (target === 'png' || target === 'jpeg')

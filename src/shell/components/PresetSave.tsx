@@ -495,20 +495,23 @@ export function PresetSaveScreen({
     columns: width,
     top: Math.max(0, Math.floor((area - framed.length - 2) / 2)),
   })
-  const keys: Array<[string, string]> =
+  /** ↵ saves only with a name not already a preset's (B9: no key on the row that does nothing). */
+  const canSave = name !== '' && !isTaken
+  const allKeys: Array<[string, string]> =
     making !== null
-      ? [['↵', 'create and save']]
+      ? making.trim() === ''
+        ? []
+        : [['↵', 'create and save']]
       : !onPath
         ? [
             ['↵', 'save'],
             ['↑↓', 'folder'],
-            // As Save as: on a folder, not on Same location or Ask each time.
-            ...(folder?.path
-              ? ([
-                  ['tab', 'make default'],
-                  ['/', 'new folder'],
-                ] as Array<[string, string]>)
+            // As Save as: on a folder, not on Same location or Ask each time —
+            // and tab not on the default already, where it does nothing (B9).
+            ...(folder?.path && !isDefault(folder)
+              ? ([['tab', 'make default']] as Array<[string, string]>)
               : []),
+            ...(folder?.path ? ([['/', 'new folder']] as Array<[string, string]>) : []),
           ]
         : path === '' || (filter && shown.length === 0)
           ? [['↑', 'folders']]
@@ -522,6 +525,7 @@ export function PresetSaveScreen({
                 ...(ghost ? [['tab', 'complete'] as [string, string]] : []),
                 ['↑', 'folders'],
               ]
+  const keys = canSave ? allKeys : allKeys.filter(([key]) => key !== '↵')
   const foot: Array<[string, string]> = [
     ['esc', !onPath ? 'cancel' : path !== '' ? 'clear path' : 'back'],
   ]

@@ -294,6 +294,10 @@ export async function savePreferences(prefs: Preferences): Promise<void>
 `quality` is the value the quality slider opens on for lossy targets,
 replacing the hardcoded `DEFAULT_QUALITY = 80` in `core/actions.ts`. It is
 not applied silently — the slider still appears, pre-set to this value.
+Since 2026-11 (QA round 2, B2) it is absent unless the user set it: the
+slider then opens on the target format's own default (`FORMATS[id].defaultQuality`,
+JPEG 82 · WebP 80 · AVIF 50), the number the CLI encodes at. The CLI never
+reads it.
 
 `loadPreferences` never throws and never blocks a conversion. A missing file
 yields defaults with no warning. A corrupt, unparseable, or
@@ -305,7 +309,7 @@ later version is not silently destroyed by an earlier one.
 `savePreferences` writes atomically — temp file then rename — per invariant 6.
 
 Defaults when no file exists: `theme` absent (triggers the first-run picker),
-`defaultOutput` `~/Desktop`, `quality` 80.
+`defaultOutput` `~/Desktop`, `quality` absent (each format's default).
 
 A file that exists but has no `theme` key is treated the same as no file for
 theme purposes — the picker runs and the answer is written back, leaving the

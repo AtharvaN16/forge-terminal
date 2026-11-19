@@ -163,6 +163,11 @@ export interface Palette {
    */
   keycapBg: string
   /**
+   * The key's own colour on `keycapBg`, where the fill is not the theme's
+   * (the first-run palette's): absent, the key is drawn in `fg`.
+   */
+  keycapFg?: string
+  /**
    * The far end of convert's gradient (`modeGradient`). Its own field rather
    * than `label`, which has the same value but is handed to the mode by
    * `modePalette`.
@@ -443,7 +448,8 @@ export const NEUTRAL: Palette = {
   // palette is drawn with reverse video instead.
   textSelectionBg: '',
   brand: 'yellow',
-  // No fill is asserted before the theme is known; keys are bracketed.
+  // No fill is asserted before the theme is known; keys are bracketed — except
+  // on the first-run picker, which has a fill of its own (`FIRST_RUN`).
   keycapBg: '',
   violet: 'magenta',
   faint: 'gray',
@@ -463,6 +469,14 @@ export const NEUTRAL: Palette = {
   newTagBg: '',
   newTag: '',
 }
+
+/**
+ * The first-run theme picker's palette (B8, 2026-11): NEUTRAL, with keys as
+ * filled caps like every other screen's — the terminal's own white with its
+ * black on it, so the cap reads the same on a dark or a light terminal and no
+ * truecolour fill is asserted. NO_COLOR still brackets them.
+ */
+export const FIRST_RUN: Palette = { ...NEUTRAL, keycapBg: 'white', keycapFg: 'black' }
 
 export type ShellMode = 'convert' | 'compress' | 'pdf' | 'colour' | 'edit' | 'transcribe'
 

@@ -57,12 +57,13 @@ describe('Save as, in the flow', () => {
     const { app } = await atSaveAs()
     const out = lines(app.lastFrame())
     expect(out).toContain('  Save as')
-    expect(out.find((l) => l.includes('convert ╱'))).toMatch(/ JPEG ╱ 80 ╱ Save as ╱╱ *$/)
+    expect(out.find((l) => l.includes('convert ╱'))).toMatch(/ JPEG ╱ 82 ╱ Save as ╱╱ *$/)
     // The default output is the file's own folder here.
     expect(plain(app.lastFrame())).toMatch(/name +test +\.jpg/)
     expect(plain(app.lastFrame())).toMatch(/▌ Same location/)
     expect(keyRow(app.lastFrame())).toMatch(
-      /↵ {2}save {3}↑↓ {2}folder {3}tab {2}make default +esc back · ctrl-c quit/,
+      // On the default already: no tab, which would do nothing there (B9).
+      /↵ {2}save {3}↑↓ {2}folder +esc back · ctrl-c quit/,
     )
   }, 20_000)
 

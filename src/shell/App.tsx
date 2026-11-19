@@ -53,7 +53,7 @@ import { runPlan } from '../core/execute-jobs.js'
 import { boostScales } from '../core/extension-targets.js'
 import { finishedOf } from '../core/finish-notice.js'
 import { type FolderScan, scanFolder, scanOfFiles } from '../core/folder.js'
-import { FORMATS } from '../core/formats.js'
+import { FORMATS, openingQuality } from '../core/formats.js'
 import { compressFloor, hasPicture, sizeUnitsFor, soundBytes } from '../core/media.js'
 import { uniqueOutputPath } from '../core/output-path.js'
 import type { Preset } from '../core/preset.js'
@@ -221,11 +221,11 @@ import {
   transcribeView,
 } from './transcribe-stage.js'
 import { useAfter } from './useAfter.js'
-import { PASTE, useKeys } from './useKeys.js'
+import { holdKeys, PASTE, useKeys } from './useKeys.js'
 import { type MeasuredSize, type MeasureFn, useMeasuredSize } from './useMeasuredSize.js'
 import { useMouseRouting } from './useMouseRouting.js'
 import { useTerminalBackground } from './useTerminalBackground.js'
-import { bandFor, CARD_WIDTH } from './width.js'
+import { bandFor, CARD_WIDTH, windowTooSmall } from './width.js'
 import { phaseLabel } from './working-art.js'
 
 /**
@@ -970,6 +970,12 @@ export function App({
   // taller than the window makes Ink clear and redraw every frame.
   const height = measuredHeight - top
   const band = bandFor(width)
+  /** Below the app's smallest window: one line, and the app as it was once it fits again. */
+  const tooSmall = windowTooSmall(measured, measuredHeight)
+  useEffect(() => {
+    holdKeys(tooSmall)
+    return () => holdKeys(false)
+  }, [tooSmall])
   // A picker's band stops where the file card above it does.
   const pickerWidth = Math.min(width, CARD_WIDTH)
   /**
@@ -2768,7 +2774,8 @@ export function App({
       }
       const [planned] = convertAction.plan([source], {
         target,
-        quality: livePrefs.quality,
+        // The user's own quality, or each format's default, as the slider opens.
+        ...(livePrefs.quality === undefined ? {} : { quality: livePrefs.quality }),
         destination: expandTilde(livePrefs.defaultOutput),
       })
       if (planned?.op !== 'convert') throw new Error('nothing to measure')
@@ -2803,7 +2810,10 @@ export function App({
       ? values.quality
       : qualitySpecNow?.kind === 'slider'
         ? qualitySpecNow.default
-        : livePrefs.quality
+        : openingQuality(
+            typeof values.target === 'string' ? (values.target as FormatId) : undefined,
+            livePrefs.quality,
+          )
   const measureQuality = useMemo<MeasureFn | undefined>(() => {
     if (
       source?.kind !== 'image' ||
@@ -4156,7 +4166,7 @@ export function App({
         const found = await suggestFormat({
           source,
           resultBytes: result.outputBytes,
-          quality: planned.options.quality ?? livePrefs.quality,
+          quality: planned.options.quality ?? openingQuality(planned.target, livePrefs.quality),
           encode: async (target, quality) =>
             (await encodeToBuffer(source, target, { ...planned.options, quality })).length,
         })
@@ -5249,10 +5259,18 @@ export function App({
     <ThemeProvider palette={palette}>
       <NoticesContext.Provider value={keyNotices}>
         <ClickTargetProvider>
+          {tooSmall ? (
+            <Box {...canvas}>
+              <Text wrap="truncate">{`${' '.repeat(HOME_MARGIN)}Make the window bigger.`}</Text>
+            </Box>
+          ) : null}
           <Box
             flexDirection="column"
             ref={rootRef}
             {...canvas}
+            // Kept mounted, only not drawn, so every screen is as it was once
+            // the window is big enough again.
+            display={tooSmall ? 'none' : 'flex'}
             // The frame fills the window on every screen, as home does, so
             // each screen's keys reach the last row (see HintBar).
             minHeight={measuredHeight}
@@ -6408,6 +6426,13 @@ export function App({
                   backToPromptKeepingStage()
                 }}
                 onHandoff={handoffFromPdf}
+                // A folder less a file is no longer the folder whole.
+                onRemove={(path) =>
+                  setStage((s) => ({
+                    sources: s.sources.filter((x) => x.path !== path),
+                    failures: s.failures,
+                  }))
+                }
                 onTrail={setPdfTrailNow}
                 onMakeDefault={makeDefault}
                 onSaved={rememberOnceWritten}
