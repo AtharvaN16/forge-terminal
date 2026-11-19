@@ -1024,8 +1024,6 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   const inputs = program.args
 
   if (opts.formats) return { kind: 'formats' }
-  const background = backgroundHex(String(opts.background))
-  if (background === undefined) throw badBackground(String(opts.background))
   const media = parseMediaFlags(opts)
   if (media !== undefined && opts.trim) {
     throw invalidArguments(
@@ -1035,32 +1033,25 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   }
 
   if (opts.preset !== undefined) {
-    // Everything that says what to do: the preset already does.
-    const doing = [
-      ['to', '--to'],
-      ['quality', '--quality'],
-      ['maxSize', '--max-size'],
-      ['merge', '--merge'],
-      ['split', '--split'],
-      ['extract', '--extract'],
-      ['delete', '--delete'],
-      ['rotate', '--rotate'],
-      ['sharpen', '--sharpen'],
-      ['trim', '--trim'],
-      ['crop', '--crop'],
-      ['resize', '--resize'],
-      ['width', '--width'],
-      ['height', '--height'],
-      ['removeBg', '--remove-bg'],
-      ['pages', '--pages'],
-    ]
-      .filter(([key]) => opts[key as string] !== undefined && opts[key as string] !== false)
-      .map(([, flag]) => flag as string)
+    // The preset says what to do and where to save. Only where (--output),
+    // whether to replace (--force), what to read (--recursive) and how to
+    // report (--debug, --json) go beside it; any other flag would be ignored.
+    const beside = new Set(['preset', 'output', 'force', 'recursive', 'debug', 'json'])
+    const doing = program.options
+      .filter((o) => !beside.has(o.attributeName()))
+      .filter((o) => program.getOptionValueSource(o.attributeName()) === 'cli')
+      .map((o) => o.long ?? o.flags)
     if (boost !== undefined) doing.push('--boost')
     if (doing.length > 0) {
       throw invalidArguments(
         `--preset already says what to do — leave out ${doing.join(' and ')}.`,
         'Run the preset alone, or change it from Done with → continue editing.',
+      )
+    }
+    if (inputs.length === 0) {
+      throw invalidArguments(
+        'No files given.',
+        'Name a file, for example: forge photo.jpg --preset blog',
       )
     }
     return {
@@ -1073,6 +1064,9 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       debug: opts.debug === true,
     }
   }
+
+  const background = backgroundHex(String(opts.background))
+  if (background === undefined) throw badBackground(String(opts.background))
 
   // Checked ahead of every other branch below: --pages only means something
   // once a target is known, and none of the later branches (page ops, the
