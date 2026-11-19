@@ -10,6 +10,7 @@
  * four. Both functions read only the Markdown that function writes. Pure.
  */
 
+import { xmlLegal } from '../xml.js'
 import type { PageText } from './page-text.js'
 
 export const OUTPUTS = [
@@ -71,7 +72,11 @@ export function markdownText(md: string): string {
 }
 
 export const escapeHtml = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  xmlLegal(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 
 /** Plain and readable on a page: the Mac's own type, no colour but the link's. */
 export const STYLE = [

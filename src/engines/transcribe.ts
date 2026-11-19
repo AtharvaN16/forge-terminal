@@ -49,6 +49,7 @@ import {
 } from '../core/transcribe/page-text.js'
 import { langRuns } from '../core/transcribe/scripts.js'
 import type { FormatId } from '../core/types.js'
+import { xmlLegal } from '../core/xml.js'
 import { machineName } from '../extensions/catalog.js'
 import { installed } from '../extensions/paths.js'
 import { findFfmpeg } from './ffmpeg.js'
@@ -763,7 +764,7 @@ async function pagesDocx(doc: PageText, lang?: string): Promise<Buffer> {
     langRuns(text, lang).map(
       (r) =>
         new TextRun({
-          text: r.text,
+          text: xmlLegal(r.text),
           ...(bold ? { bold: true } : {}),
           ...(r.kind === 'eastAsia'
             ? { font: { hint: 'eastAsia' }, language: r.lang ? { eastAsia: r.lang } : {} }

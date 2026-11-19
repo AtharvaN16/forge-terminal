@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { type Notice, noticeWorthy } from '../core/finish-notice.js'
+import { xmlLegal } from '../core/xml.js'
 import { onPath } from './linux.js'
 
 /**
@@ -23,7 +24,8 @@ import { onPath } from './linux.js'
 /** The app ID Forge's toasts are sent under, registered by install (windows.ts). */
 export const AUMID = 'ForgeTerminal.Forge'
 
-const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const xml = (s: string) =>
+  xmlLegal(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 /**
  * A PowerShell single-quoted string's contents: a quote is written twice.
  * PowerShell takes the curly ones (‘ ’ ‚ ‛) as quotes too, so a name like

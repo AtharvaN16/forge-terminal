@@ -1,5 +1,6 @@
 import { accessSync, constants } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
+import { xmlLegal } from '../core/xml.js'
 import type { MenuItem, MenuKind } from './items.js'
 import { shellQuote } from './mac.js'
 
@@ -209,7 +210,11 @@ export const EMPTY_UCA = '<?xml version="1.0" encoding="UTF-8"?>\n<actions>\n</a
 const ucaId = (item: Pick<MenuItem, 'action' | 'preset'>) => `${MARKER}-${itemId(item)}`
 
 const xml = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  xmlLegal(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 
 /** What Thunar matches a file against for each kind: a name pattern and its file types. */
 const THUNAR_MATCH: Record<MenuKind, { patterns: string[]; type: string }> = {
