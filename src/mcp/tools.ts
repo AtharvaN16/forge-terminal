@@ -123,8 +123,13 @@ const refuse = (error: ForgeError): CallToolResult => runResult(errorJson(VERSIO
 export async function probeTool(args: ProbeArgs): Promise<CallToolResult> {
   const doc = probeJson(VERSION, await probeFiles(args.paths))
   const lines = doc.probes.map((p) => {
-    const size = p.pages === undefined ? `${p.width}×${p.height}` : `${p.pages} pages`
-    return `${p.path}: ${p.format}, ${p.bytes} bytes, ${size}${p.encrypted ? ', password-protected' : ''}. Can become: ${p.targets.join(', ')}. Actions: ${p.actions.join(', ')}.`
+    const size =
+      p.pages !== undefined
+        ? `, ${p.pages} pages`
+        : p.width !== undefined
+          ? `, ${p.width}×${p.height}`
+          : ''
+    return `${p.path}: ${p.format}, ${p.bytes} bytes${size}${p.encrypted ? ', password-protected' : ''}. Can become: ${p.targets.join(', ')}. Actions: ${p.actions.join(', ')}.`
   })
   lines.push(...doc.failures.map(failureLine))
   return {

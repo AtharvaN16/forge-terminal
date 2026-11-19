@@ -6,6 +6,7 @@ import { Readable } from 'node:stream'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Client } from '@modelcontextprotocol/client'
 import { InMemoryTransport } from '@modelcontextprotocol/server'
+import AdmZip from 'adm-zip'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { formatMatrix, targetIdsFor } from '../../src/core/capabilities.js'
@@ -20,6 +21,7 @@ import { probe } from '../../src/engines/registry.js'
 import { createForgeServer, instructionsFor } from '../../src/mcp/server.js'
 import { fakeExtensions } from '../helpers/fake-extension.js'
 import {
+  makeDocx,
   makeGradientPng,
   makeJpeg,
   makeNoiseImage,
@@ -511,6 +513,18 @@ describe('forge_probe and forge_formats', () => {
       pages: 3,
       targets: targetIdsFor(await probe(pdf)),
     })
+  })
+
+  it('names no page count or size it does not know (QA: "0 pages")', async () => {
+    const dir = await makeTempDir()
+    const docx = await makeDocx(dir, 'a.docx')
+    const zip = new AdmZip(docx)
+    zip.deleteFile('docProps/app.xml')
+    zip.writeZip(docx)
+    const out = await call<ProbeJson>('forge_probe', { paths: [docx] })
+    expect(out.isError).toBe(false)
+    expect(out.text).toContain('a.docx: docx, ')
+    expect(out.text).not.toMatch(/0 pages|undefined/)
   })
 
   it('lists formats from the engines', async () => {
