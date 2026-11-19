@@ -28,6 +28,15 @@ function named(name: string, value: string): NamedColour | undefined {
   return { name, hex: toHex(parsed.rgb), ...(alpha === undefined ? {} : { alpha }) }
 }
 
+/**
+ * Written as a colour: a # code or a colour function. One of these that does
+ * not read is a mistake to report; anything else (4px, a font, var(--x)) is
+ * just not a colour, in every form the list is read from.
+ */
+function meantAsColour(value: string): boolean {
+  return /^\s*(#|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\s*\()/i.test(value)
+}
+
 export function readColourList(text: string): ColourList {
   const t = text.replace(/^﻿/, '').trim()
   if (t === '') return { colours: [], bad: [] }
@@ -66,13 +75,17 @@ function fromJson(doc: unknown): ColourList {
   // A lone top-level group, such as DTCG's usual `color`, names nothing.
   const keys = Object.keys(doc).filter((k) => !k.startsWith('$'))
   const only = keys.length === 1 ? doc[keys[0] as string] : undefined
-  const root = isObj(only) && !('$value' in only) ? only : doc
+  // A token: DTCG's { $value }, or the older { value } (Style Dictionary).
+  const tokenValue = (node: Obj): unknown => ('$value' in node ? node.$value : node.value)
+  const isToken = (node: Obj) => '$value' in node || typeof node.value === 'string'
+  const root = isObj(only) && !isToken(only) ? only : doc
   const resolve = (value: string, seen = 0): string => {
     const alias = /^\{(.+)\}$/.exec(value.trim())
     if (!alias || seen > 8) return value
     let node: unknown = doc
     for (const part of (alias[1] as string).split('.')) node = isObj(node) ? node[part] : undefined
-    if (isObj(node) && typeof node.$value === 'string') return resolve(node.$value, seen + 1)
+    const target = isObj(node) && isToken(node) ? tokenValue(node) : undefined
+    if (typeof target === 'string') return resolve(target, seen + 1)
     return typeof node === 'string' ? resolve(node, seen + 1) : value
   }
   const walk = (node: Obj, path: string[], inheritedType?: unknown) => {
@@ -80,20 +93,23 @@ function fromJson(doc: unknown): ColourList {
     for (const [key, child] of Object.entries(node)) {
       if (key.startsWith('$')) continue
       const name = [...path, key].join('/')
-      if (isObj(child) && '$value' in child) {
-        const childType = child.$type ?? type
-        const raw = child.$value
+      if (isObj(child) && isToken(child)) {
+        const childType = child.$type ?? child.type ?? type
+        const raw = tokenValue(child)
         if (typeof raw !== 'string') continue
-        const c = named(name, resolve(raw))
+        const value = resolve(raw)
+        const c = named(name, value)
         if (c) out.colours.push(c)
-        // A token typed as a colour that does not read as one is a mistake;
-        // an untyped one that does not (4px, a font) is just not a colour.
-        else if (childType === 'color') out.bad.push(`${name}: ${raw}`)
+        // A token typed as a colour, or written as one, that does not read is
+        // a mistake; any other (4px, a font) is just not a colour.
+        else if (childType === 'color' || meantAsColour(value)) out.bad.push(`${name}: ${raw}`)
       } else if (isObj(child)) {
         walk(child, [...path, key], type)
       } else if (typeof child === 'string') {
-        const c = named(name, resolve(child))
+        const value = resolve(child)
+        const c = named(name, value)
         if (c) out.colours.push(c)
+        else if (meantAsColour(value)) out.bad.push(`${name}: ${child}`)
       }
     }
   }
@@ -201,6 +217,7 @@ function fromLines(lines: string[]): ColourList {
       if (!prop) continue
       const c = named(prop[1] as string, prop[2] as string)
       if (c) out.colours.push(c)
+      else if (meantAsColour(prop[2] as string)) out.bad.push(`--${prop[1]}: ${prop[2]}`)
       continue
     }
     // `# heading` is a comment; `#f8f1e6 …` is a colour.

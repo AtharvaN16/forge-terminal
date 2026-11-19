@@ -60,6 +60,35 @@ describe('readColourList', () => {
     })
   })
 
+  describe('the same rule for every form: a colour written wrong is bad, by name', () => {
+    it('reads the older { value } token form by the token name, not name/value', () => {
+      const text = JSON.stringify({
+        color: { brand: { 500: { $value: '#7c3aed' }, 600: { value: '#6d28d9', type: 'color' } } },
+      })
+      expect(pairs(text)).toEqual([
+        ['brand/500', '#7C3AED'],
+        ['brand/600', '#6D28D9'],
+      ])
+    })
+
+    it('an older { value, type: color } token that is not a colour is bad', () => {
+      const text = JSON.stringify({ bg: { value: 'brand blue', type: 'color' } })
+      expect(readColourList(text).bad).toEqual(['bg: brand blue'])
+    })
+
+    it('an untyped token written as a colour that does not read is bad; 4px is not a colour', () => {
+      const text = JSON.stringify({ bad: { x: '#zzzzzz' }, f: 'rgb(999, 0, 0)', gap: '4px' })
+      expect(readColourList(text).bad).toEqual(['bad/x: #zzzzzz', 'f: rgb(999, 0, 0)'])
+    })
+
+    it('a CSS variable written as a colour that does not read is bad; 8px is not a colour', () => {
+      const text = ':root {\n  --brand: #e11d48;\n  --gap: 8px;\n  --broken: rgb(999, 0, 0);\n}'
+      const out = readColourList(text)
+      expect(out.colours.map((c) => c.name)).toEqual(['brand'])
+      expect(out.bad).toEqual(['--broken: rgb(999, 0, 0)'])
+    })
+  })
+
   describe('lines', () => {
     it('reads CSV with a header, by its name and hex columns, quoted commas kept', () => {
       const text = 'name,hex,note\nbg,#f8f1e6,"background, warm"\n"blue-600",#1c50b5,links\n'
