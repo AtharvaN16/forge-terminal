@@ -1,11 +1,27 @@
 {
   "name": "forge-terminal",
-  "version": "0.5.9",
+  "version": "0.6.0",
   "description": "A terminal-native file converter for macOS, Windows and Linux",
   "whatsNew": [
     {
-      "title": "Works with any agent",
-      "text": "Agents on Gemini, Codex and other AI tools can now use Forge. Before, Gemini refused every request once Forge was set up."
+      "title": "Pick the language",
+      "text": "Transcribe lets you choose the spoken language, so French, Japanese and 40 more come out right. Notes are written for English speech."
+    },
+    {
+      "title": "Better with PDFs",
+      "text": "Locked PDFs ask for their password first. PDFs that already hold text are read from it: much faster, and right for Hebrew, Thai and Korean."
+    },
+    {
+      "title": "Stop means stop",
+      "text": "ctrl-c stops a conversion at once, and nothing half-made is left behind."
+    },
+    {
+      "title": "Quiet when idle",
+      "text": "Left open, Forge uses almost no power: the home animation rests after 10 seconds, or as soon as you switch to another window."
+    },
+    {
+      "title": "Fewer surprises",
+      "text": "Word files in any language become PDFs, Compress makes the size it promises, and errors say what went wrong instead of \"Conversion failed\"."
     }
   ],
   "keywords": [
