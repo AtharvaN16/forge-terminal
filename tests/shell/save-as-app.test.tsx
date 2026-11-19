@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { render } from 'ink-testing-library'
@@ -52,6 +52,16 @@ async function atSaveAs(name = 'test.png') {
   return { app, dir }
 }
 
+/** The "last saved" folder in the settings Forge is writing now, or undefined. */
+function lastOutput(): string | undefined {
+  try {
+    const path = join(process.env.XDG_CONFIG_HOME ?? '', 'forge', 'config.json')
+    return JSON.parse(readFileSync(path, 'utf8')).lastOutput
+  } catch {
+    return undefined
+  }
+}
+
 describe('Save as, in the flow', () => {
   it('follows Quality: its title, the bar saying where you are, the name and the folders', async () => {
     const { app } = await atSaveAs()
@@ -94,6 +104,9 @@ describe('Save as, in the flow', () => {
     await waitFor(() => existsSync(join(dir, 'compressed', 'test-small.png')))
     expect(await readdir(join(dir, 'compressed'))).toEqual(['test-small.png'])
     expect(existsSync(join(dir, 'converted'))).toBe(false)
+    // "Last saved" is written once the file is: wait for it here, or it lands
+    // in the next test's settings folder (which reads XDG_CONFIG_HOME late).
+    await waitFor(() => lastOutput() === join(dir, 'compressed'))
   }, 20_000)
 
   it('/ then ↵ saves into a new converted folder, and remembers it as the last place saved', async () => {
