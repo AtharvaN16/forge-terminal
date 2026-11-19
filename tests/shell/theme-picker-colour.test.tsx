@@ -44,9 +44,14 @@ describe('the first-run picker’s keys (B8)', () => {
     const raw = first()
     // ANSI white behind, black on it: no truecolour fill is asserted before
     // the theme is known, and the cap reads the same on a dark or light terminal.
-    expect(raw).toMatch(
-      /\u001b\[(30;47|47;30)m ↵ |\u001b\[47m\u001b\[30m ↵ |\u001b\[30m\u001b\[47m ↵ /,
-    )
+    const E = String.fromCharCode(27)
+    const capped = [
+      `${E}[30;47m ↵ `,
+      `${E}[47;30m ↵ `,
+      `${E}[47m${E}[30m ↵ `,
+      `${E}[30m${E}[47m ↵ `,
+    ]
+    expect(capped.some((c) => raw.includes(c))).toBe(true)
     expect(raw.replace(SGR, '')).not.toContain('[↵]')
   })
 
