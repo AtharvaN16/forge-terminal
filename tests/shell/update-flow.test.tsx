@@ -277,14 +277,16 @@ describe('UpdateFlow (U4)', () => {
     f.stdin.write(ESC)
     await tick()
     expect(onClose).not.toHaveBeenCalled()
-    expect(frame(f)).not.toMatch(/esc +home/)
+    expect(frame(f)).not.toMatch(/esc +back/)
   })
 
-  it('esc goes home', async () => {
+  it('esc goes back, as the key row says (QA 09 #5)', async () => {
     const onClose = vi.fn()
     const f = open(fakeUpdater().updater, { onClose })
     await until(() => frame(f).includes('↵ update'))
     await tick()
+    expect(frame(f)).toMatch(/esc +back/)
+    expect(frame(f)).not.toMatch(/esc +home/)
     f.stdin.write(ESC)
     await until(() => onClose.mock.calls.length > 0)
     expect(onClose).toHaveBeenCalledOnce()

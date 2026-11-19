@@ -75,6 +75,17 @@ describe('the command list in the prompt', () => {
     for (const name of ['/convert', '/compress', '/pdf', '/theme']) expect(frame).toContain(name)
   })
 
+  it('/help and ↵ says the help, and does not open the highlighted row (QA 06 #10)', async () => {
+    const { stdin, lastFrame } = render(<App initialWidth={100} initialHeight={40} prefs={prefs} />)
+    stdin.write('/help')
+    await settle()
+    stdin.write(ENTER)
+    await settle(250)
+    const frame = lastFrame() ?? ''
+    expect(frame).toContain('list these commands')
+    expect(frame).not.toMatch(/Theme/)
+  })
+
   it('/pdf with nothing staged arms pdf mode and keeps the drop area open', async () => {
     // Mirrors `/compress`: with nothing staged there is no hub to open yet,
     // but the choice of what the *next* dropped file goes through is real

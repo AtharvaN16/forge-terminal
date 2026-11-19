@@ -1858,7 +1858,15 @@ export function App({
       return true
     }
     if (key.return) {
-      const command = commands.items[commands.selected]
+      // `/help`, or the start of it, names no row: the whole list stands in
+      // for it, and ↵ before a row is chosen says the help, not the first row.
+      const help = COMMANDS.find((c) => c.name === 'help')
+      const asksHelp =
+        commands.typed !== '' &&
+        commands.query === '' &&
+        commandChoice.text !== textRef.current &&
+        'help'.startsWith(commands.typed.toLowerCase())
+      const command = asksHelp ? help : commands.items[commands.selected]
       if (!command) return false
       runCommand(command)
       return true

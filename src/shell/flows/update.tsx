@@ -430,7 +430,7 @@ export function UpdateFlow({
     const quit: [string, string] = ['ctrl-c', 'quit']
     if (busy) return { main: [], foot: [quit] }
     const foot: Array<[string, string]> =
-      state.kind === 'installed' ? [quit] : [['esc', 'home'], quit]
+      state.kind === 'installed' ? [quit] : [['esc', 'back'], quit]
     if (focus === 'notes') return { main: [['↑↓', 'scroll']], foot }
     const main: Array<[string, string]> = [['↑↓', 'choose']]
     if (focus === 'auto') main.push(['←→', 'on / off'])
