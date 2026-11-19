@@ -15,7 +15,7 @@ import {
   extensionMissing,
   type ForgeError,
   invalidArguments,
-  invalidPageRange,
+  invalidSplitPoint,
   isForgeError,
   unsupportedCompress,
   unsupportedOperation,
@@ -206,11 +206,7 @@ function pageOpValues(intent: PageOpIntent, sources: SourceInfo[]): Record<strin
   const last = Math.max(pageCount - 1, 0)
   for (const n of spec.after) {
     if (!Number.isInteger(n) || n < 1 || n > last) {
-      throw invalidPageRange(
-        String(n),
-        `"${n}" is outside 1 and ${last} — ${doc ? displayName(doc.path) : 'the document'} has ${pageCount} pages.`,
-        pageCount,
-      )
+      throw invalidSplitPoint(n, doc ? displayName(doc.path) : 'The document', pageCount)
     }
   }
   return { cuts: spec.after.map((n) => n - 1) }

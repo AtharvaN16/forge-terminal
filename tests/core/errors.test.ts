@@ -107,6 +107,15 @@ describe('renderError', () => {
     const e = conversionFailed('/tmp/x.png', new Error('vips exploded'))
     expect(renderError(e, { debug: true }).join('\n')).toContain('vips exploded')
   })
+
+  it('does not ask for --debug while already in it', () => {
+    const e = conversionFailed('/tmp/x.png', new Error('vips exploded'))
+    expect(renderError(e).join('\n')).toContain('--debug')
+    expect(renderError(e, { debug: true }).join('\n')).not.toContain('--debug')
+    expect(renderError(conversionFailed('/tmp/x.png', 'no result'), { debug: true })).toContain(
+      '  no result',
+    )
+  })
 })
 
 describe('refusing to compress', () => {

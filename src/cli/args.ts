@@ -1271,7 +1271,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     if (action === 'split') {
       const raw = String(opts.split)
       const every = raw.match(/^every=(\d+)$/)
-      const at = raw.match(/^at=([\d,\s]+)$/)
+      const at = raw.match(/^at=(\s*\d+(?:\s*,\s*\d+)*\s*)$/)
       if (raw === 'every-page') pageOp.split = { mode: 'every-page' }
       else if (every?.[1] !== undefined) {
         // `every=0` matches the regex above and "0" is a truthy string, so

@@ -727,6 +727,17 @@ export function badBackground(raw: string, flag = '--background'): ForgeError {
   )
 }
 
+/** `--split at=N` past what can be cut: a split point is a page to cut after. */
+export function invalidSplitPoint(n: number, name: string, pageCount: number): ForgeError {
+  const last = Math.max(pageCount - 1, 0)
+  return new ForgeError({
+    code: 'invalid-page-range',
+    title: 'Page range not understood',
+    detail: `"${n}" is outside 1 and ${last}.`,
+    hint: `${name} has ${pageCount} pages, so it can be cut after page 1 to ${last}.`,
+  })
+}
+
 export function invalidPageRange(_input: string, detail: string, pageCount: number): ForgeError {
   return new ForgeError({
     code: 'invalid-page-range',
@@ -1386,9 +1397,15 @@ export function unexpectedError(cause: unknown): ForgeError {
  */
 export function renderError(e: ForgeError, opts: { debug?: boolean } = {}): string[] {
   const lines = [`✕ ${e.title}`, '', `  ${e.detail}`]
-  if (e.hint) lines.push('', `  ${e.hint}`)
-  if (opts.debug && e.cause instanceof Error) {
-    lines.push('', `  ${e.cause.stack ?? e.cause.message}`)
-  }
+  const cause =
+    e.cause instanceof Error
+      ? (e.cause.stack ?? e.cause.message)
+      : typeof e.cause === 'string'
+        ? e.cause
+        : undefined
+  const shown = opts.debug === true && cause !== undefined
+  // Under --debug the cause is shown, so a hint to run with --debug is not.
+  if (e.hint && !(shown && e.hint.includes('--debug'))) lines.push('', `  ${e.hint}`)
+  if (shown) lines.push('', `  ${cause}`)
   return lines
 }
