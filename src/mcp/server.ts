@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import type { ClipDeps } from '../cli/clip-command.js'
+import { endLeftoverWork, stopOnSignals } from '../cli/signals.js'
 import { invalidArguments } from '../core/errors.js'
 import { VERSION } from '../shell/theme.js'
 import {
@@ -283,7 +284,10 @@ export function createForgeServer(
  * it negotiates protocol 2025-11-25, which is what Claude Code asks for (see
  * the plan's verified SDK facts). The transport closes itself on stdin EOF.
  * Nothing else holds the event loop, so the process then exits 0 on its own,
- * after any response already written has flushed.
+ * after any response already written has flushed. A call still running then
+ * has its signal aborted by the SDK (ffmpeg killed, nothing written); an
+ * image encode that cannot stop is abandoned a moment later. A signal ends
+ * the server at once, its children killed and its temps removed.
  */
 export async function runMcpServer(args: string[]): Promise<void> {
   if (args.length > 0) {
@@ -293,5 +297,7 @@ export async function runMcpServer(args: string[]): Promise<void> {
     )
   }
   const protocol = claimStdout()
+  stopOnSignals(() => {}, { graceful: [] })
+  process.stdin.once('end', () => void endLeftoverWork())
   await createForgeServer().connect(new StdioServerTransport(process.stdin, protocol))
 }
