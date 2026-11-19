@@ -68,6 +68,22 @@ export function mergeRuns(row: Row): Row {
   return out
 }
 
+/**
+ * A row's runs in stretches of one background: neighbours on the same `bg`
+ * (or on none) together, each run as it was. `Runs` draws a stretch as one
+ * Text on its background.
+ */
+export function backgroundGroups(row: Row): Array<{ bg?: string; runs: Row }> {
+  const out: Array<{ bg?: string; runs: Row }> = []
+  for (const run of row) {
+    const bg = run.bg || undefined
+    const last = out[out.length - 1]
+    if (last && last.bg === bg) last.runs.push(run)
+    else out.push(bg === undefined ? { runs: [run] } : { bg, runs: [run] })
+  }
+  return out
+}
+
 /** Columns kept clear either side of the block. */
 export const HOME_MARGIN = 2
 

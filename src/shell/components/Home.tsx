@@ -1,3 +1,4 @@
+import chalk from 'chalk'
 import { Box } from 'ink'
 import { cloneElement, isValidElement, type ReactNode, useRef, useState } from 'react'
 import stringWidth from 'string-width'
@@ -6,6 +7,7 @@ import { COLOUR_CARD_KEYS, COLOUR_SAMPLES, choiceCards } from '../colour/colour-
 import { windowOver } from '../colour/system-art.js'
 import {
   askRows,
+  backgroundGroups,
   brandIntro,
   brandRows,
   DROP_RING_MS,
@@ -201,20 +203,62 @@ export function homeKeys({
   }
 }
 
-/** One drawn row. Never wraps: the art is laid out to the width already. */
+/**
+ * A run's own colour and weight as chalk draws them, for a stretch of runs
+ * drawn as one Text; `undefined` for a colour this cannot name the way Ink
+ * would, and the row is then drawn a Text a run.
+ */
+function styled(run: Run): string | undefined {
+  const fg = run.fg ?? ''
+  let text = run.text
+  if (fg.startsWith('#')) text = chalk.hex(fg)(text)
+  else if (fg !== '') {
+    const named = (chalk as unknown as Record<string, unknown>)[fg]
+    if (typeof named !== 'function') return undefined
+    text = (named as (t: string) => string)(text)
+  }
+  return run.bold ? chalk.bold(text) : text
+}
+
+/**
+ * One drawn row. Never wraps: the art is laid out to the width already.
+ *
+ * Neighbours on one background are one Text on it, their colours written
+ * into its text, rather than a Text each: on the idle home that was about
+ * 430 Texts a ripple frame for the dots alone, each one reconciled, squashed
+ * and coloured again by Ink (2026-11-19). A run with no colour of its own
+ * still takes the row's, and one with no background the Box's, as it did
+ * as a Text of its own, so every cell comes out the same.
+ */
 export function Runs({ row }: { row: Row }) {
+  const merged = mergeRuns(row)
+  const groups = backgroundGroups(merged)
+  const texts = groups.map(({ runs }) => runs.map(styled))
+  if (texts.some((t) => t.includes(undefined)))
+    return (
+      <Box flexShrink={0}>
+        <Text wrap="truncate">
+          {merged.map((run, i) => (
+            <Text
+              // biome-ignore lint/suspicious/noArrayIndexKey: a row's runs are positional
+              key={i}
+              color={colourProp(run.fg ?? '')}
+              backgroundColor={colourProp(run.bg ?? '')}
+              bold={run.bold ?? false}
+            >
+              {run.text}
+            </Text>
+          ))}
+        </Text>
+      </Box>
+    )
   return (
     <Box flexShrink={0}>
       <Text wrap="truncate">
-        {mergeRuns(row).map((run, i) => (
-          <Text
-            // biome-ignore lint/suspicious/noArrayIndexKey: a row's runs are positional
-            key={i}
-            color={colourProp(run.fg ?? '')}
-            backgroundColor={colourProp(run.bg ?? '')}
-            bold={run.bold ?? false}
-          >
-            {run.text}
+        {groups.map(({ bg }, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a row's stretches are positional
+          <Text key={i} backgroundColor={colourProp(bg ?? '')}>
+            {texts[i]?.join('')}
           </Text>
         ))}
       </Text>
