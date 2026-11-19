@@ -54,6 +54,10 @@ export interface ClipSpec {
   keyframes?: number
   /** x264's constant quality: high (45) for a file already squeezed hard. */
   crf?: number
+  /** The tone's sample rate; 48 kHz otherwise. */
+  sampleRate?: number
+  /** The sound's encoder, over the container's usual one (pcm_s24le for a 24-bit WAV). */
+  audioCodec?: string
 }
 
 /** A test clip made by ffmpeg's own sources: a moving test card and a tone. */
@@ -69,11 +73,14 @@ export async function makeClip(spec: ClipSpec = {}): Promise<string> {
     rotate,
     keyframes,
     crf,
+    sampleRate = 48000,
+    audioCodec,
   } = spec
   const out = join(await makeTempDir(), `clip.${ext}`)
   const args = ['-hide_banner', '-loglevel', 'error', '-y']
   if (!soundOnly) args.push('-f', 'lavfi', '-i', `testsrc2=size=${width}x${height}:rate=${fps}`)
-  if (audio || soundOnly) args.push('-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000')
+  if (audio || soundOnly)
+    args.push('-f', 'lavfi', '-i', `sine=frequency=440:sample_rate=${sampleRate}`)
   args.push('-t', String(seconds))
   if (!soundOnly) {
     if (ext === 'webm') args.push('-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8')
@@ -81,7 +88,8 @@ export async function makeClip(spec: ClipSpec = {}): Promise<string> {
     if (keyframes) args.push('-g', String(Math.round(keyframes * fps)), '-keyint_min', '1')
     if (crf !== undefined) args.push('-crf', String(crf))
   }
-  if (audio || soundOnly) {
+  if (audioCodec) args.push('-c:a', audioCodec)
+  else if (audio || soundOnly) {
     if (ext === 'webm') args.push('-c:a', 'libopus')
     else if (ext === 'wav') args.push('-c:a', 'pcm_s16le')
     else if (ext === 'mp3') args.push('-c:a', 'libmp3lame')

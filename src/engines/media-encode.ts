@@ -125,8 +125,8 @@ const AUDIO_FITS: Partial<Record<FormatId, readonly string[]>> = {
   opus: ['opus'],
   mp3: ['mp3'],
   flac: ['flac'],
-  wav: ['pcm_s16le'],
-  aiff: ['pcm_s16be'],
+  wav: ['pcm_s16le', 'pcm_s24le'],
+  aiff: ['pcm_s16be', 'pcm_s24be'],
   ogg: ['vorbis', 'opus', 'flac'],
   avi: ['mp3', 'ac3', 'aac', 'pcm_s16le'],
 }
@@ -145,12 +145,31 @@ interface AudioPick {
   encoder: string
   kbps?: number
   args?: string[]
-  /** The sample rates it takes, the one to use first; absent: any. */
+  /** The sample rates it takes (`rateFor` picks among them); absent: any. */
   rates?: readonly number[]
 }
 
 /** What libopus takes; ffmpeg's own Opus encoder takes 48 kHz alone. */
 const OPUS_RATES = [48000, 24000, 16000, 12000, 8000] as const
+
+/**
+ * AAC's rates up to 48 kHz. Apple's encoder refuses anything higher ('fmt?'),
+ * and ffmpeg's own, which would write 96 kHz, is held to the same so every
+ * platform writes the same file.
+ */
+const AAC_RATES = [48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000] as const
+
+/**
+ * The rate to write a sound at when the encoder takes only `rates`: its
+ * own when taken; the highest when it is above them all; else the nearest
+ * above it, so nothing heard is lost.
+ */
+export function rateFor(rates: readonly number[], source: number): number {
+  if (rates.includes(source)) return source
+  const highest = Math.max(...rates)
+  if (source > highest) return highest
+  return Math.min(...rates.filter((r) => r > source))
+}
 
 /**
  * The sound encoder for a container, and its bitrate when lossy. `args` are
@@ -166,7 +185,10 @@ function audioEncoder(
   target: FormatId,
   platform: NodeJS.Platform,
   can: (name: string) => boolean,
+  bits = 16,
 ): AudioPick | Missing {
+  // A lossless target keeps a 24-bit source's depth; a 32-bit one is held to 24.
+  const deep = bits > 16
   const ownOpus: AudioPick = { encoder: 'opus', kbps: 96, args: ['-strict', '-2'], rates: [48000] }
   switch (target) {
     case 'webm':
@@ -186,16 +208,20 @@ function audioEncoder(
     case 'flac':
       return { encoder: 'flac' }
     case 'wav':
-      return { encoder: 'pcm_s16le' }
+      return { encoder: deep ? 'pcm_s24le' : 'pcm_s16le' }
     case 'aiff':
-      return { encoder: 'pcm_s16be' }
+      return { encoder: deep ? 'pcm_s24be' : 'pcm_s16be' }
     case 'ogg':
       // Homebrew's ffmpeg is built without libvorbis: there, ffmpeg's own.
       return can('libvorbis')
         ? { encoder: 'libvorbis', kbps: 128 }
         : { encoder: 'vorbis', kbps: 128, args: ['-strict', '-2', '-ac', '2'] }
     default:
-      return { encoder: platform === 'darwin' && can('aac_at') ? 'aac_at' : 'aac', kbps: 128 }
+      return {
+        encoder: platform === 'darwin' && can('aac_at') ? 'aac_at' : 'aac',
+        kbps: 128,
+        rates: AAC_RATES,
+      }
   }
 }
 
@@ -507,7 +533,7 @@ export function planEncode(job: EncodeInput): EncodePlan {
   else if (copyAudio) audioArgs.push('-c:a', 'copy')
   else {
     if (af.length) audioArgs.push('-af', af.join(','))
-    const enc = audioEncoder(target, platform, can)
+    const enc = audioEncoder(target, platform, can, a?.bits)
     if ('codec' in enc) throw missing(enc)
     audioArgs.push('-c:a', enc.encoder)
     const rate = kbps ?? enc.kbps
@@ -519,12 +545,11 @@ export function planEncode(job: EncodeInput): EncodePlan {
       sizedAudioKbps <= SOUND_FLOOR_KBPS
     )
       audioArgs.push('-ac', '1')
-    // loudnorm works at 192 kHz and would write it: keep the file's own rate,
-    // or, when the encoder takes only some, its first (Opus refuses 44.1 kHz:
-    // 48).
-    if (loudness !== undefined && a) {
-      const keep = !enc.rates || enc.rates.includes(a.sampleRate)
-      audioArgs.push('-ar', String(keep ? a.sampleRate : enc.rates?.[0]))
+    // loudnorm works at 192 kHz and would write it: keep the file's own rate.
+    // An encoder that takes only some rates gets the nearest it takes (Opus
+    // refuses 44.1 kHz: 48; Apple's AAC refuses 96: 48).
+    if (a && (loudness !== undefined || (enc.rates && !enc.rates.includes(a.sampleRate)))) {
+      audioArgs.push('-ar', String(enc.rates ? rateFor(enc.rates, a.sampleRate) : a.sampleRate))
     }
   }
 
