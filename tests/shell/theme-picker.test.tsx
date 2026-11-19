@@ -111,6 +111,27 @@ describe('esc in the theme picker', () => {
   })
 })
 
+describe('the first-run picker on the app’s margin (QA 06 #11)', () => {
+  it('starts where a painted screen does where the terminal keeps its own background', async () => {
+    // Not a terminal here, so a painted theme keeps a two-column inset
+    // (`PAINT_INSET`): the first run, unpainted, keeps the same one.
+    const first = render(<App initialWidth={80} prefs={DEFAULT_PREFERENCES} />)
+    await settle()
+    const title = (first.lastFrame() ?? '').split('\n').find((l) => l.includes('Select theme'))
+    const painted = render(
+      <App initialWidth={80} prefs={{ ...DEFAULT_PREFERENCES, theme: 'dark' as const }} />,
+    )
+    await settle()
+    const tabs = (painted.lastFrame() ?? '')
+      .replace(new RegExp(`${ESC}\\[[0-9;]*m`, 'g'), '')
+      .split('\n')
+      .find((l) => l.includes('1 convert'))
+    const lead = (l = '') => l.length - l.trimStart().length
+    expect(lead(title)).toBe(4)
+    expect(lead(tabs)).toBe(lead(title) + 1)
+  })
+})
+
 describe('the theme picker (round 5)', () => {
   it('says "Select theme", a blank row, then Light and Dark — no hints', () => {
     const lines = (render(<ThemePicker width={80} onChoose={() => {}} />).lastFrame() ?? '')

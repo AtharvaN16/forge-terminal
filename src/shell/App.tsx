@@ -196,6 +196,7 @@ import {
 } from './stage.js'
 import { Text } from './Text.js'
 import { ThemeProvider } from './ThemeContext.js'
+import { backgroundSequence } from './terminal-background.js'
 import { writeToTerminal } from './terminal-write.js'
 import {
   colourProp,
@@ -954,9 +955,16 @@ export function App({
    */
   const paint = paintsCanvas(basePalette)
   const followed = useTerminalBackground(basePalette)
-  const inset = paint && !followed ? PAINT_INSET : 0
+  // The first run paints nothing, the theme not yet known, but sits where
+  // the screens after it will: in from the edge wherever the terminal's own
+  // background could not follow a theme.
+  const firstRun = basePalette.name === 'neutral'
+  const couldFollow =
+    backgroundSequence(paletteFor('dark'), process.env) !== null &&
+    (stdout as NodeJS.WriteStream | undefined)?.isTTY === true
+  const inset = paint ? (followed ? 0 : PAINT_INSET) : firstRun && !couldFollow ? PAINT_INSET : 0
   const top = inset > 0 ? 1 : 0
-  const width = paint ? Math.max(20, measured - 2 * inset) : measured
+  const width = inset > 0 || paint ? Math.max(20, measured - 2 * inset) : measured
   // The blank row on top, if any, comes out of the layout's rows: a frame
   // taller than the window makes Ink clear and redraw every frame.
   const height = measuredHeight - top
@@ -5089,7 +5097,11 @@ export function App({
    * margin (`inset`), if any, is painted with it, and the blank row (`top`)
    * the live frame keeps above it.
    */
-  const canvas = paint ? { backgroundColor: palette.canvas, width: measured, paddingX: inset } : {}
+  const canvas = paint
+    ? { backgroundColor: palette.canvas, width: measured, paddingX: inset }
+    : inset > 0
+      ? { width: measured, paddingX: inset }
+      : {}
   // Home draws the notices under its field, and makes room for them (a
   // refusal of what was typed takes the slot first); every other screen
   // above its keys.
