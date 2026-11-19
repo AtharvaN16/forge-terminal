@@ -554,6 +554,13 @@ async function defaultFolder(deps: { folder?: string }): Promise<string> {
 }
 
 /**
+ * How long an agent's read may take: a person watches the Working clock and
+ * has esc, an agent has neither (QA 07 #4). Well above the ~63 s a reader
+ * takes to load the first time (extract-text spec §8).
+ */
+export const READ_LIMIT_MS = 10 * 60 * 1000
+
+/**
  * `forge transcribe` for an agent. Unlike the other tools, the reply carries
  * the file's contents, as Markdown whatever was written: an agent asks
  * because it cannot listen or read a scan, so the words are the answer
@@ -563,7 +570,7 @@ async function defaultFolder(deps: { folder?: string }): Promise<string> {
 export async function transcribeTool(
   args: TranscribeArgs,
   progress: Progress = {},
-  deps: { folder?: string } = {},
+  deps: { folder?: string; readLimitMs?: number } = {},
 ): Promise<CallToolResult> {
   const link = readLink(args.source)?.kind === 'video'
   const folder = link && args.output === undefined ? await defaultFolder(deps) : undefined
@@ -587,12 +594,27 @@ export async function transcribeTool(
   const out: string[] = []
   const err: string[] = []
   let doc: { path: string; markdown: string } | undefined
+  // The client's own stop, or the read's time running out.
+  const stop = new AbortController()
+  const onAbort = () => stop.abort(progress.signal?.reason)
+  if (progress.signal?.aborted) onAbort()
+  else progress.signal?.addEventListener('abort', onAbort, { once: true })
+  let limit: NodeJS.Timeout | undefined
+  let timedOut = false
   const { runTranscribeCommand, transcribeFact } = await import('../cli/transcribe-command.js')
   const code = await oneListenerAtATime(() =>
     runTranscribeCommand(intent, {
       out: (l) => out.push(l),
       err: (l) => err.push(l),
-      ...(progress.signal ? { signal: progress.signal } : {}),
+      signal: stop.signal,
+      // The clock starts once the reader is asked, not while another call holds it.
+      onStart: (job) => {
+        if (job !== 'read') return
+        limit = setTimeout(() => {
+          timedOut = true
+          stop.abort()
+        }, deps.readLimitMs ?? READ_LIMIT_MS)
+      },
       ...(progress.report
         ? {
             onProgress: (e) =>
@@ -605,7 +627,11 @@ export async function transcribeTool(
         doc = d
       },
     }),
-  )
+  ).finally(() => {
+    clearTimeout(limit)
+    progress.signal?.removeEventListener('abort', onAbort)
+  })
+  if (timedOut) return textError('Reading text stopped after 10 minutes.')
   const said = (lines: string[]) =>
     lines
       .map((l) => l.trim())
@@ -630,6 +656,7 @@ export async function transcribeTool(
 export async function readTextTool(
   args: ReadTextArgs,
   progress: Progress = {},
+  deps: { readLimitMs?: number } = {},
 ): Promise<CallToolResult> {
   const kind = await sniffKind(args.path).catch(() => undefined)
   if (kind === 'video' || kind === 'audio') {
@@ -638,5 +665,5 @@ export async function readTextTool(
     )
   }
   const { path, ...rest } = args
-  return transcribeTool({ source: path, ...rest }, progress)
+  return transcribeTool({ source: path, ...rest }, progress, deps)
 }
