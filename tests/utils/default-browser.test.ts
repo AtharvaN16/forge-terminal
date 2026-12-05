@@ -27,7 +27,13 @@ describe('macDefault', () => {
   it('knows no browser yt-dlp cannot read, nor a broken file', () => {
     expect(macDefault(handlers('company.thebrowser.browser'))).toBeUndefined()
     expect(macDefault('not json')).toBeUndefined()
-    expect(macDefault('{}')).toBeUndefined()
+    expect(macDefault('{}')).toBe('safari')
+  })
+
+  it('is Safari on a Mac whose default was never changed: no https handler at all', () => {
+    expect(
+      macDefault(JSON.stringify({ LSHandlers: [{ LSHandlerContentType: 'public.html' }] })),
+    ).toBe('safari')
   })
 })
 

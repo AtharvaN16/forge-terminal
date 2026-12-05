@@ -189,7 +189,8 @@ const couldNot = (e: Error) =>
 export function linkArgs(url: string, dir: string, want: Want, signIn?: SignInBrowser): string[] {
   const format =
     want.what === 'sound'
-      ? ['-f', 'bestaudio[ext=m4a]/bestaudio', '-o', join(dir, 'sound.%(ext)s')]
+      ? // TikTok and X send picture and sound in one file only: then that file.
+        ['-f', 'bestaudio[ext=m4a]/bestaudio/best', '-o', join(dir, 'sound.%(ext)s')]
       : [
           // An MP4 that plays on any Mac: H.264 and AAC where the site has them,
           // else the best there is, joined and rewrapped as MP4 (spec §3.2).
@@ -222,6 +223,8 @@ export function linkArgs(url: string, dir: string, want: Want, signIn?: SignInBr
     '--print',
     'after_move:forge-file %(filepath)s',
     '--no-simulate',
+    // Never an option, whatever the link says.
+    '--',
     url,
   ]
 }
@@ -296,7 +299,12 @@ function once(
     signal?.addEventListener('abort', onAbort, { once: true })
     createInterface({ input: child.stdout }).on('line', (line) => {
       if (line.startsWith('forge-facts ')) {
-        const f = JSON.parse(line.slice(12)) as Record<string, unknown>
+        let f: Record<string, unknown>
+        try {
+          f = JSON.parse(line.slice(12)) as Record<string, unknown>
+        } catch {
+          return
+        }
         if (f.is_live === true) {
           child.kill('SIGKILL')
           done(() =>
@@ -330,7 +338,7 @@ function once(
         const known = KNOWN.find(([re]) => re.test(error))
         if (known)
           return reject(linkUnavailable(known[1], undefined, { title: 'Cannot get this video' }))
-        if (SIGN_IN.test(error)) return reject(linkSignIn(facts?.site ?? siteOf(url), opts.signIn))
+        if (SIGN_IN.test(error)) return reject(linkSignIn(siteOf(url), opts.signIn))
         reject(new RunFailed(error || `yt-dlp exited ${code}`))
       }),
     )

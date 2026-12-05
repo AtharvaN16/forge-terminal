@@ -105,10 +105,8 @@ export function transcribeCard(src: TranscribeSource, tick?: number): StagedFile
   }
   const card = (name: string, facts: string): StagedFile => ({
     name,
-    tag:
-      src.kind === 'link' && src.phase === 'ready'
-        ? (src.facts.site ?? siteOf(src.url))
-        : siteOf(src.url),
+    // Forge's name for the site, from the address: never yt-dlp's extractor key.
+    tag: siteOf(src.url),
     size: '',
     facts,
   })

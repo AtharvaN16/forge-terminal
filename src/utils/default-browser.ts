@@ -32,20 +32,27 @@ const MAC_APPS: Array<[string, SignInBrowser]> = [
   ['Microsoft Edge.app', 'edge'],
 ]
 
-/** The https handler in LaunchServices' JSON (`plutil -convert json`), as yt-dlp names it. */
+/**
+ * The https handler in LaunchServices' JSON (`plutil -convert json`), as
+ * yt-dlp names it. No handler set means the Mac's own, Safari; one yt-dlp
+ * cannot read (Arc) is undefined.
+ */
 export function macDefault(json: string): SignInBrowser | undefined {
+  let handlers: unknown
   try {
-    const handlers = (JSON.parse(json) as { LSHandlers?: unknown }).LSHandlers
-    if (!Array.isArray(handlers)) return undefined
-    for (const scheme of ['https', 'http']) {
-      const h = handlers.find((x: Record<string, unknown>) => x?.LSHandlerURLScheme === scheme) as
-        | Record<string, unknown>
-        | undefined
-      const id = h?.LSHandlerRoleAll
-      if (typeof id === 'string') return MAC[id.toLowerCase()]
-    }
-  } catch {}
-  return undefined
+    handlers = (JSON.parse(json) as { LSHandlers?: unknown }).LSHandlers
+  } catch {
+    return undefined
+  }
+  if (!Array.isArray(handlers)) return 'safari'
+  for (const scheme of ['https', 'http']) {
+    const h = handlers.find((x: Record<string, unknown>) => x?.LSHandlerURLScheme === scheme) as
+      | Record<string, unknown>
+      | undefined
+    const id = h?.LSHandlerRoleAll
+    if (typeof id === 'string') return MAC[id.toLowerCase()]
+  }
+  return 'safari'
 }
 
 /** The ProgId Windows keeps for https (`reg query … UserChoice`), as yt-dlp names it. */

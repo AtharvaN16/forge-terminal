@@ -30,12 +30,13 @@ describe('linkCard', () => {
     expect(linkCard(looking, 2).facts).toBe('Looking up the link ···')
   })
 
-  it('shows the title and uploader once the facts are in, the site as yt-dlp names it', () => {
+  it('shows the title and uploader once the facts are in, the site as Forge names it', () => {
     const fetching: LinkSource = {
       phase: 'fetching',
       url: URL,
-      site: 'instagram.com',
-      facts,
+      site: 'Instagram',
+      // yt-dlp's extractor key is never shown: it says "Youtube", "Twitter", "Generic".
+      facts: { ...facts, site: 'Generic' },
     }
     expect(linkCard(fetching)).toMatchObject({
       name: 'Morning run in Lisbon',

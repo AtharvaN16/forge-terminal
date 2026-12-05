@@ -166,6 +166,35 @@ describe.skipIf(!ffmpegHere || process.platform === 'win32')('video links on hom
     app.unmount()
   }, 60_000)
 
+  it('a file dropped while the link is still coming wins: the download is let go', async () => {
+    const { app, frame, until, paste } = await start('1', { delayMs: 1500 })
+    await paste(LINK)
+    await until('facts', () => frame().includes('Morning run in Lisbon'))
+    const other = await makeClip({ seconds: 1 })
+    app.stdin.write(other)
+    await settle()
+    await until('file', () => frame().includes('clip.mov'))
+    // The download, had it not been let go, would land and take over.
+    await settle(2500)
+    expect(frame()).toContain('clip.mov')
+    expect(frame()).not.toContain('Instagram')
+    app.unmount()
+  }, 60_000)
+
+  it('Ctrl+N while Downloading starts over, and nothing carries on by itself', async () => {
+    const { app, frame, until, paste } = await start('4', { delayMs: 1500 })
+    await paste(LINK)
+    await until('facts', () => frame().includes('Morning run in Lisbon'))
+    app.stdin.write(ENTER)
+    await until('downloading', () => frame().includes('Downloading'))
+    app.stdin.write(String.fromCharCode(14))
+    await until('home', () => frame().includes('Drop a file here'))
+    await settle(2500)
+    expect(frame()).toContain('Drop a file here')
+    expect(frame()).not.toContain('❯ Download')
+    app.unmount()
+  }, 60_000)
+
   it('pdf: a link is refused, saying where it goes', async () => {
     const { app, frame, until, paste } = await start('3')
     await paste(LINK)

@@ -59,9 +59,12 @@ export const linkTitle = (facts: VideoFacts) =>
 /** Three dots that fill and empty, held to three cells so the line does not shift. */
 const pulse = (tick: number) => '·'.repeat([1, 2, 3, 2][tick % 4] as number).padEnd(3)
 
-/** The site as the card's edge says it: yt-dlp's name once it has given one. */
-const siteOf = (src: LinkSource) =>
-  src.phase === 'fetching' ? (src.facts.site ?? src.site) : src.site
+/**
+ * The site as the card's edge says it: Forge's own name for it, from the
+ * address ("YouTube", "X", or the host) — never yt-dlp's extractor key, which
+ * is "Youtube", "Twitter" or "Generic".
+ */
+const siteOf = (src: LinkSource) => src.site
 
 /** The card while the link is not yet a file. `tick` animates the look-up; none: still. */
 export function linkCard(src: LinkSource, tick?: number): StagedFile {

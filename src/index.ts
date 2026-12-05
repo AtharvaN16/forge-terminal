@@ -256,6 +256,16 @@ async function main(): Promise<void> {
               spinner ??= startSpinner(process.stderr, 'encoding')
               spinner.update(status)
             },
+            // A link's download, then its own spinner gone: what follows has its own.
+            onLinkDownload: (status: string | undefined) => {
+              if (status === undefined) {
+                spinner?.stop()
+                spinner = undefined
+                return
+              }
+              spinner ??= startSpinner(process.stderr, 'downloading')
+              spinner.update(status)
+            },
             // Motion and the helper's own facts, never a percentage of a read (invariant 7):
             // macOS may spend minutes compiling its model before the first page (QA 07 #4).
             onTranscribe: (label: string, fact: string) => {

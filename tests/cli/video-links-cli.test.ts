@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseArgs } from '../../src/cli/args.js'
@@ -43,6 +43,18 @@ describe('parseArgs, for links', () => {
     expect(() => parseArgs([LINK, '--cookies-from-browser', 'arc'])).toThrow(/arc/)
   })
 
+  it('reads a file here named like a site as that file, not a link', async () => {
+    const here = await makeTempDir()
+    const cwd = process.cwd()
+    await writeFile(join(here, 'x.com'), 'not a link')
+    process.chdir(here)
+    try {
+      expect(() => parseArgs(['x.com'])).toThrow(/No target format/)
+    } finally {
+      process.chdir(cwd)
+    }
+  })
+
   it('still asks for a target for a file alone', () => {
     expect(() => parseArgs(['clip.mp4'])).toThrow(/No target format/)
   })
@@ -72,6 +84,16 @@ describe.skipIf(!ffmpegHere || process.platform === 'win32')('the CLI, for links
     expect(run.exitCode).not.toBe(0)
     expect(run.stderr).toContain('Instagram wants you signed in.')
     expect(run.stderr).toContain('--cookies-from-browser')
+  })
+
+  it('refuses a playlist alone, naming it', async () => {
+    const here = await makeTempDir()
+    const run = await runForge(
+      ['https://www.youtube.com/playlist?list=PL590L5WQmH8fJ54F369BLDSqIwcs-TCfs'],
+      { cwd: here, timeoutMs: 60_000 },
+    )
+    expect(run.exitCode).not.toBe(0)
+    expect(run.stderr).toContain('This is a playlist.')
   })
 
   it('refuses a playlist, naming it', async () => {

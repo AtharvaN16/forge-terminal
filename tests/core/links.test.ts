@@ -76,6 +76,11 @@ describe('readLink: every other site', () => {
     },
   )
 
+  it('never reads two links pasted together as one, nor a name with spaces as a link', () => {
+    expect(readLink('https://a.com/x https://b.com/y')).toEqual({ kind: 'other' })
+    expect(readLink('instagram.com/reel/a b')).toBeUndefined()
+  })
+
   it('reads a broken web address as a link to no video', () => {
     expect(readLink('https://')).toEqual({ kind: 'other' })
   })
@@ -153,6 +158,10 @@ describe('linkFileName', () => {
     expect(linkFileName({ title: '#fyp #viral', uploader: 'natgeo', id: 'C9xK' })).toBe(
       'natgeo – C9xK',
     )
+  })
+
+  it('never names a file as Windows keeps for devices', () => {
+    expect(linkFileName({ title: 'CON', uploader: 'a', id: 'x' })).toBe('CON video')
   })
 
   it('is the id alone with neither', () => {

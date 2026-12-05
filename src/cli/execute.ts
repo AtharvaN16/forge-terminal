@@ -135,6 +135,11 @@ export interface ExecuteOptions {
    */
   onEncode?: (status: string) => void
   /**
+   * A video link's download, in yt-dlp's own bytes ("12.4 of 39.7 MB");
+   * undefined once it is in (video links spec §6).
+   */
+  onLinkDownload?: (status: string | undefined) => void
+  /**
    * `forge transcribe`: what it is doing ("reading text", "transcribing")
    * from the moment it starts, and each fact the helper reports — a page of
    * a PDF, the minutes heard, the part of the notes. No made-up numbers
@@ -893,6 +898,7 @@ export async function runIntent(
       got = await fetchLinkInputs(intent.inputs, {
         ...(opts.signal ? { signal: opts.signal } : {}),
         ...(intent.signIn ? { signIn: intent.signIn } : {}),
+        ...(opts.onLinkDownload ? { onStatus: opts.onLinkDownload } : {}),
       })
     } catch (e) {
       if (!isForgeError(e)) throw e

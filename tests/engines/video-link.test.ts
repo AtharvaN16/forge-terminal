@@ -64,7 +64,7 @@ describe.skipIf(process.platform === 'win32')('fetchSound', () => {
     expect(more).toEqual([])
     expect(argv).toContain(`node:${process.execPath}`)
     expect(argv).toContain('--no-playlist')
-    expect(argv?.[argv.indexOf('-f') + 1]).toBe('bestaudio[ext=m4a]/bestaudio')
+    expect(argv?.[argv.indexOf('-f') + 1]).toBe('bestaudio[ext=m4a]/bestaudio/best')
     expect(argv?.at(-1)).toBe(URL)
   })
 
@@ -177,7 +177,8 @@ describe.skipIf(process.platform === 'win32')('fetchVideo', () => {
     expect(argv?.[argv.indexOf('--ffmpeg-location') + 1]).toBe(FFMPEG)
     expect(argv).toContain('--no-playlist')
     expect(argv).not.toContain('--cookies-from-browser')
-    expect(argv?.at(-1)).toBe(IG)
+    // Never an option, whatever the link says.
+    expect(argv?.slice(-2)).toEqual(['--', IG])
   })
 
   it('names the file after the title, before its hashtags', async () => {

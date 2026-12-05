@@ -193,6 +193,11 @@ export const CLI_TABS: CliTab[] = [
         does: 'clear hiss and rumble, even the level',
         ex: 'forge call.mp4 --clean-audio',
       },
+      {
+        name: '--cookies-from-browser',
+        does: "a link: use a browser's sign-in",
+        ex: 'forge https://x.com/i/1 --cookies-from-browser safari',
+      },
     ],
   },
   {

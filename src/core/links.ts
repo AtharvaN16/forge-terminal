@@ -63,6 +63,8 @@ export function readLink(text: string): Link | undefined {
   const raw = text.trim()
   if (raw === '') return undefined
   const web = /^https?:\/\//i.test(raw)
+  // Two links pasted together, or a name with spaces: never one link.
+  if (/\s/.test(raw)) return web ? { kind: 'other' } : undefined
   let url: URL
   try {
     url = new URL(web ? raw : `https://${raw}`)
@@ -130,6 +132,8 @@ export function linkFileName(facts: { title: string; uploader: string; id: strin
     const space = cut.lastIndexOf(' ')
     name = (space > 0 ? cut.slice(0, space) : [...name].slice(0, NAME_MAX).join('')).trim()
   }
+  // Names Windows keeps for devices: a file can never be called them.
+  if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name)) return `${name} video`
   if (name !== '') return name
   const uploader = clean(facts.uploader)
   const id = clean(facts.id)

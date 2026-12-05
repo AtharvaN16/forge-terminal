@@ -1635,8 +1635,16 @@ export function App({
   /** ↵ on a staged home, for a link that lands after ↵ was pressed (defined below). */
   const enterStagedRef = useRef<(staged: Stage) => void>(() => {})
 
-  /** Lets a link go: its download stopped and its file deleted. */
-  const letGoLink = useCallback(() => {
+  /**
+   * Which link is current: every way home lets a link go (esc, another link,
+   * a drop, Ctrl+N) moves it on, and whatever an older link's look-up,
+   * install or download still delivers is dropped.
+   */
+  const linkRun = useRef(0)
+  /** A link's tools being installed: stopped with the link. */
+  const linkInstall = useRef<AbortController | undefined>(undefined)
+  /** Stops the download running, deleting what it fetched. */
+  const stopFetch = useCallback(() => {
     const fetching = videoFetch.current
     videoFetch.current = undefined
     if (fetching) {
@@ -1646,8 +1654,16 @@ export function App({
         () => {},
       )
     }
-    setLinking(undefined)
   }, [])
+  /** Lets a link go: its install and download stopped, its file deleted, its sign-in ask gone. */
+  const letGoLink = useCallback(() => {
+    linkRun.current++
+    linkInstall.current?.abort()
+    linkInstall.current = undefined
+    stopFetch()
+    setSignInAsk(undefined)
+    setLinking(undefined)
+  }, [stopFetch])
 
   // The download goes once nothing staged is it; and with the app.
   useEffect(() => {
@@ -1670,19 +1686,24 @@ export function App({
   const lookUpLink = useCallback(
     /** `go`: on by itself once the video is in — ↵ (or ↵ install) was already pressed. */
     (url: string, site: string, go = false, browser?: SignInBrowser) => {
+      stopFetch()
       const stop = new AbortController()
       setSignInAsk(undefined)
       setLinking({ phase: 'looking', url, site })
       // `browser`: just said yes to, before the prefs holding it are read again.
       const signIn = browser ?? livePrefs.signIn?.[site]
-      const video = (async () => {
+      const run = linkRun.current
+      let video: Promise<FetchedVideo> | undefined
+      const current = () =>
+        !stop.signal.aborted && linkRun.current === run && videoFetch.current?.video === video
+      video = (async () => {
         const tools = await findFfmpeg()
         if (!tools) throw ffmpegMissing(url)
         return fetchVideo(url, tools.ffmpeg, {
           signal: stop.signal,
           ...(signIn ? { signIn } : {}),
           onEvent: (e) => {
-            if (stop.signal.aborted) return
+            if (!current()) return
             if (e.kind === 'facts') {
               setLinking((l) => ({
                 phase: 'fetching',
@@ -1700,7 +1721,6 @@ export function App({
         })
       })()
       videoFetch.current = { stop, video }
-      const current = () => !stop.signal.aborted && videoFetch.current?.video === video
       const fail = (e: unknown) => {
         if (!current()) return
         videoFetch.current = undefined
@@ -1746,7 +1766,7 @@ export function App({
           failures: [],
           link: {
             url,
-            site: got.facts.site ?? site,
+            site,
             title: linkTitle(got.facts),
             uploader: got.facts.uploader,
           },
@@ -1761,7 +1781,7 @@ export function App({
         }
       }, fail)
     },
-    [refuseOnHome, livePrefs.signIn],
+    [refuseOnHome, livePrefs.signIn, stopFetch],
   )
 
   /**
@@ -1779,8 +1799,11 @@ export function App({
       ++requestId.current
       setStage(clearStage())
       setText('')
+      const run = linkRun.current
       const { resolveYtDlp } = await import('../extensions/own.js')
       const [yt, ff] = await Promise.all([resolveYtDlp(), findFfmpeg()])
+      // Another link, a drop or esc came meanwhile.
+      if (linkRun.current !== run) return
       const tools: NeededTool[] = []
       if (yt === undefined) {
         const entry = catalogEntry('yt-dlp')
@@ -1813,7 +1836,9 @@ export function App({
   const installLinkTools = useCallback(
     async (src: Extract<LinkSource, { phase: 'needs' }>) => {
       const stop = new AbortController()
-      installAbort.current = stop
+      linkInstall.current = stop
+      const run = linkRun.current
+      const mine = () => linkRun.current === run && !stop.signal.aborted
       const total = src.tools.reduce((n, t) => n + t.bytes, 0)
       const at = (done: number): LinkSource => ({
         phase: 'installing',
@@ -1830,17 +1855,21 @@ export function App({
         for (const tool of src.tools) {
           await installExtension(tool.id, {
             signal: stop.signal,
-            onProgress: (done) => setLinking(at(before + done)),
+            onProgress: (done) => {
+              if (mine()) setLinking(at(before + done))
+            },
           })
           before += tool.bytes
         }
-        installAbort.current = undefined
+        if (!mine()) return
+        linkInstall.current = undefined
         // ↵ install meant "go": no second ↵ once the tools are in.
         lookUpLink(src.url, src.site, true)
       } catch (e) {
-        installAbort.current = undefined
+        if (!mine()) return
+        linkInstall.current = undefined
         setLinking(undefined)
-        if (!stop.signal.aborted) refuseOnHome(isForgeError(e) ? e : unexpectedError(e), src.url)
+        refuseOnHome(isForgeError(e) ? e : unexpectedError(e), src.url)
       }
     },
     [lookUpLink, refuseOnHome],
@@ -2775,7 +2804,6 @@ export function App({
         return
       }
       if (linking) {
-        installAbort.current?.abort()
         letGoLink()
         return
       }
@@ -2803,6 +2831,7 @@ export function App({
    */
   const startNewSession = () => {
     presets.reset()
+    letGoLink()
     installAbort.current?.abort()
     installAbort.current = undefined
     setStage(clearStage())
@@ -3487,23 +3516,28 @@ export function App({
    * ride along as the stage's failures, for the left-out line. Several files
    * are shown as they are: convert, compress and edit take them as one batch.
    */
-  const landDrop = useCallback((drop: DropResolution) => {
-    const known = new Set(stageRef.current.sources.map((s) => s.path))
-    const added = new Set(drop.sources.map((s) => s.path).filter((p) => !known.has(p))).size
-    setText('')
-    setValues({})
-    const { folder } = drop
-    // A folder onto an empty home stays a folder; onto anything staged it adds its files.
-    // A link's video is never part of a batch: its folder is a temp one, deleted
-    // once it goes, so a drop takes its place.
-    setStage((held) => {
-      const s = held.link ? emptyStage() : held
-      return folder && s.sources.length === 0
-        ? folderStage(folder)
-        : addToStage(s, drop.sources, drop.failures)
-    })
-    setFresh({ count: added, at: Date.now() })
-  }, [])
+  const landDrop = useCallback(
+    (drop: DropResolution) => {
+      // A link still on its way gives way to the drop.
+      if (linkingRef.current) letGoLink()
+      const known = new Set(stageRef.current.sources.map((s) => s.path))
+      const added = new Set(drop.sources.map((s) => s.path).filter((p) => !known.has(p))).size
+      setText('')
+      setValues({})
+      const { folder } = drop
+      // A folder onto an empty home stays a folder; onto anything staged it adds its files.
+      // A link's video is never part of a batch: its folder is a temp one, deleted
+      // once it goes, so a drop takes its place.
+      setStage((held) => {
+        const s = held.link ? emptyStage() : held
+        return folder && s.sources.length === 0
+          ? folderStage(folder)
+          : addToStage(s, drop.sources, drop.failures)
+      })
+      setFresh({ count: added, at: Date.now() })
+    },
+    [letGoLink],
+  )
 
   /** ↵ on a staged home: the first step for what is staged, in the current mode. */
   const enterStaged = (staged: Stage) => {
