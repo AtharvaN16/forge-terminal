@@ -1,6 +1,6 @@
 ---
 name: forge
-description: Convert, compress and edit local files with the Forge CLI (`forge`) — images (HEIC, camera RAW, JPEG, PNG, WebP, AVIF, GIF, TIFF), PDFs, Word documents, video and sound — and hear or read what an agent cannot. Use when the user wants a file in another format, smaller or under a size limit, or cropped to a shape; a PDF merged, split, trimmed or rotated; what a recording, meeting or YouTube video says; the text in a picture, scan or PDF; or a colour palette, tonal scale or named colours as a card to paste into Figma — and `forge` is installed (`npm i -g forge-terminal`).
+description: Convert, compress and edit local files with the Forge CLI (`forge`) — images (HEIC, camera RAW, JPEG, PNG, WebP, AVIF, GIF, TIFF), PDFs, Word documents, video and sound — and hear or read what an agent cannot. Use when the user wants a file in another format, smaller or under a size limit, or cropped to a shape; a PDF merged, split, trimmed or rotated; what a recording, meeting or online video says; a video saved from a link (YouTube, Instagram, TikTok, X…); the text in a picture, scan or PDF; or a colour palette, tonal scale or named colours as a card to paste into Figma — and `forge` is installed (`npm i -g forge-terminal`).
 ---
 
 # Forge
@@ -13,8 +13,12 @@ Forge converts files on this computer. Nothing is uploaded.
   `--max-size 5mb`. A set width: `--width 1200`.
 - **A format you cannot open** (HEIC, camera RAW, Word): convert it to PNG,
   JPEG or PDF and read that.
-- **What a recording, meeting or YouTube video says:** `forge transcribe`,
+- **What a recording, meeting or online video says:** `forge transcribe`,
   then read the Markdown file it writes.
+- **A video from a link** (YouTube, Instagram, TikTok, X…): `forge '<link>'`
+  saves it in the current folder; a link also goes anywhere a file goes
+  (`--to gif`, `compress --max-size 25mb`). A site that wants a sign-in:
+  `--cookies-from-browser chrome` (or safari, firefox, brave, edge).
 - **The text in a picture, screenshot, scan or PDF:** `forge transcribe` on
   it reads the text instead.
 - **Colours for Figma:** `forge card`, `forge scale` or `forge palette` with
@@ -98,7 +102,7 @@ never edit the original.
 ```bash
 forge transcribe meeting.m4a                       # summary, notes and transcript -> meeting.md
 forge transcribe talk.mp4 --to transcript          # no notes; --to notes: no transcript
-forge transcribe 'https://youtu.be/…'              # a YouTube link, into this folder
+forge transcribe 'https://youtu.be/…'              # a video link, into this folder
 forge transcribe talk.mp4 --detail brief --format pdf -o ~/Notes/
 forge transcribe whiteboard.jpg                    # the text in a picture -> whiteboard.md
 ```

@@ -64,6 +64,7 @@ import type {
   PresetIntent,
 } from './args.js'
 import type { ConfigIntent } from './config-command.js'
+import { hasLinks } from './link-inputs.js'
 import {
   reportBatch,
   reportFailures,
@@ -98,6 +99,11 @@ export interface BatchProgress {
 }
 
 export interface ExecuteOptions {
+  /**
+   * Where a video link's result goes when no output is named: the current
+   * folder for the CLI; the MCP server passes Downloads.
+   */
+  linkOutput?: string
   /** `forge update`, as npm starts: npm reports no progress, so the caller can show a spinner. */
   onInstalling?: (version: string) => void
   /**
@@ -724,6 +730,7 @@ async function runEdit(intent: EditIntent, opts: ExecuteOptions): Promise<RunRep
   if (namedRefusal) return nothingRan(intent.kind, [{ path: '', error: namedRefusal }])
   const target = intent.target ?? named
   const mediaJobs = planMediaEdit(media, {
+    ...(intent.download ? { download: true } : {}),
     ...(intent.media === undefined ? {} : { media: intent.media }),
     ...(intent.crop === undefined ? {} : { crop: intent.crop }),
     ...(intent.resize === undefined ? {} : { resize: intent.resize }),
@@ -874,6 +881,34 @@ export async function runIntent(
   intent: RunnableIntent,
   opts: ExecuteOptions = {},
 ): Promise<RunReport> {
+  // Video links among the inputs: fetched first, then run as the files they
+  // became (video links spec §6).
+  if (
+    (intent.kind === 'convert' || intent.kind === 'compress' || intent.kind === 'edit') &&
+    hasLinks(intent.inputs)
+  ) {
+    const { fetchLinkInputs } = await import('./link-inputs.js')
+    let got: Awaited<ReturnType<typeof fetchLinkInputs>>
+    try {
+      got = await fetchLinkInputs(intent.inputs, {
+        ...(opts.signal ? { signal: opts.signal } : {}),
+        ...(intent.signIn ? { signIn: intent.signIn } : {}),
+      })
+    } catch (e) {
+      if (!isForgeError(e)) throw e
+      return nothingRan(intent.kind, [{ path: '', error: e }])
+    }
+    try {
+      if (got.inputs.length === 0) return nothingRan(intent.kind, got.failures)
+      const report = await runIntent(
+        { ...intent, inputs: got.inputs, output: intent.output ?? opts.linkOutput ?? got.output },
+        opts,
+      )
+      return { ...report, failures: [...got.failures, ...report.failures] }
+    } finally {
+      await got.dispose()
+    }
+  }
   try {
     if (intent.kind === 'pageop') return await runPageOp(intent, opts)
     if (intent.kind === 'extension-op') return await runExtensionOp(intent, opts)

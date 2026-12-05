@@ -1600,13 +1600,13 @@ export function linkSignIn(site: string, tried?: SignInBrowser): ForgeError {
 }
 
 /** The browser's sign-in could not be read: Safari's needs Full Disk Access for the terminal. */
-export function linkSignInBlocked(browser: SignInBrowser): ForgeError {
+export function linkSignInBlocked(browser: SignInBrowser, terminal?: string): ForgeError {
   return new ForgeError({
     code: 'link-sign-in-blocked',
     title: `Cannot use ${browserName(browser)}’s sign-in`,
     detail:
       browser === 'safari'
-        ? 'Your terminal needs Full Disk Access.'
+        ? `${terminal ?? 'Your terminal'} needs Full Disk Access.`
         : `${browserName(browser)}’s sign-in could not be read.`,
     hint:
       browser === 'safari'

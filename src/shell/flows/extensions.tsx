@@ -170,11 +170,11 @@ const SHEETS: Record<
       ['Little CMS', 'MIT'],
     ],
   },
-  // Transcribe's YouTube links: often the user's own, from Homebrew.
+  // Video links (and transcribe's): often the user's own, from Homebrew.
   'yt-dlp': {
-    name: 'YouTube links',
-    gives: 'Transcribe YouTube videos',
-    again: 'A YouTube link will offer to download it again.',
+    name: 'Video links',
+    gives: 'Downloads videos from links',
+    again: 'A video link will offer to download it again.',
     parts: [['yt-dlp', 'Unlicense']],
   },
   // ffmpeg, for a Mac without Homebrew's: what lets video and sound open at all.

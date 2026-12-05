@@ -231,3 +231,38 @@ describe('an animated GIF becoming a video', () => {
     ).toContain('quality')
   })
 })
+
+describe('Download, for a link’s video (video links spec §4.2)', () => {
+  const reel: MediaInfo = {
+    ...recording,
+    path: '/tmp/forge-link-abc/Morning run in Lisbon.mp4',
+    format: 'mp4',
+  }
+
+  it('is one job to the video’s own format, with nothing done to it', () => {
+    const job = convert(
+      mediaEditAction.plan([reel], { tool: 'download', destination: '/Users/me/Desktop' }),
+    )
+    expect(job.target).toBe('mp4')
+    expect(job.options.media).toBeUndefined()
+    expect(job.options.resize).toBeUndefined()
+  })
+
+  it('keeps the title as the name, with no suffix', () => {
+    const job = convert(
+      mediaEditAction.plan([reel], { tool: 'download', destination: '/Users/me/Desktop' }),
+    )
+    expect(job.outputs[0]).toBe(resolve('/Users/me/Desktop/Morning run in Lisbon.mp4'))
+  })
+
+  it('takes a name typed in Save as', () => {
+    const job = convert(
+      mediaEditAction.plan([reel], {
+        tool: 'download',
+        destination: '/Users/me/Desktop',
+        name: 'run',
+      }),
+    )
+    expect(job.outputs[0]).toBe(resolve('/Users/me/Desktop/run.mp4'))
+  })
+})

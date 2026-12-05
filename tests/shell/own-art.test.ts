@@ -10,8 +10,8 @@ describe('ownSheetRows', () => {
     const rows = ownSheetRows(
       DARK,
       {
-        name: 'YouTube links',
-        gives: 'Transcribe YouTube videos',
+        name: 'Video links',
+        gives: 'Downloads videos from links',
         action: '↵ install',
         tag: 'yt-dlp',
         facts: [
@@ -23,8 +23,8 @@ describe('ownSheetRows', () => {
       50,
     )
     expect(text(rows)).toEqual([
-      `${'YouTube links'.padEnd(39)} ↵ install `,
-      'Transcribe YouTube videos',
+      `${'Video links'.padEnd(39)} ↵ install `,
+      'Downloads videos from links',
       ' ',
       `╭─ yt-dlp ${'─'.repeat(39)}╮`,
       '│                                                │',
@@ -43,8 +43,8 @@ describe('ownSheetRows', () => {
     const rows = ownSheetRows(
       DARK,
       {
-        name: 'YouTube links',
-        gives: 'Transcribe YouTube videos, a line far too long for the sheet it is in',
+        name: 'Video links',
+        gives: 'Downloads videos from links, a line far too long for the sheet it is in',
         tag: 'yt-dlp',
         facts: [
           ['Status', [{ text: 'Not found on this Mac' }]],

@@ -224,6 +224,17 @@ describe('transcribeFormat', () => {
   })
 })
 
+describe('signIn', () => {
+  it('is the browser each site borrows the sign-in of; one yt-dlp cannot use is rejected', async () => {
+    await savePreferences({ signIn: { Instagram: 'chrome' } })
+    expect((await loadPreferences()).prefs.signIn).toEqual({ Instagram: 'chrome' })
+    await writeFile(configPath(), JSON.stringify({ signIn: { Instagram: 'arc' } }))
+    const bad = await loadPreferences()
+    expect(bad.prefs.signIn).toBeUndefined()
+    expect(bad.warning).toContain('signIn')
+  })
+})
+
 describe('saving where it cannot, or over a broken file', () => {
   it('keeps a broken config as config.json.bak before writing over it', async () => {
     const broken = '{"defaultOutput": "~/out", "theme": "dark", "quality": '

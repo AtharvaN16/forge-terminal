@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { isSignInBrowser, type SignInBrowser } from '../core/browsers.js'
 import { settingsNotSaved } from '../core/errors.js'
 import { type Preset, parsePreset } from '../core/preset.js'
 import { isOutput, type Output } from '../core/transcribe/output.js'
@@ -40,6 +41,12 @@ export interface Preferences {
   presets?: Preset[]
   /** The format tab made the default on transcribe's Format step. Absent means Markdown. */
   transcribeFormat?: Output
+  /**
+   * The browser whose sign-in a site's links borrow, by the site's name
+   * ("Instagram": "chrome"), once the user said yes to it (video links spec
+   * §5). Only for the sites that asked.
+   */
+  signIn?: Record<string, SignInBrowser>
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -121,6 +128,12 @@ function validate(raw: Record<string, unknown>): { prefs: Preferences; rejected:
     }
   }
 
+  if (raw.signIn !== undefined) {
+    const entries = isRecord(raw.signIn) ? Object.entries(raw.signIn) : undefined
+    if (entries?.every(([, b]) => isSignInBrowser(b))) {
+      prefs.signIn = Object.fromEntries(entries) as Record<string, SignInBrowser>
+    } else rejected.push('signIn')
+  }
   if (raw.transcribeFormat !== undefined) {
     if (isOutput(raw.transcribeFormat)) prefs.transcribeFormat = raw.transcribeFormat
     else rejected.push('transcribeFormat')

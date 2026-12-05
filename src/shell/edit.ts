@@ -49,6 +49,7 @@ export type EditToolId =
   | 'deband'
   | 'dither'
   // Video and sound (video spec §3.4).
+  | 'download'
   | 'cut'
   | 'mute'
   | 'speed'
@@ -406,7 +407,25 @@ const cleanupRow = (target: FormatId): EditRow => ({
  * Each keeps the format, except Extract audio, which writes the sound in the
  * container that holds it; all run through `mediaEditAction`.
  */
-export function mediaEditRows(source: MediaInfo): EditRow[] {
+export function mediaEditRows(source: MediaInfo, opts: { link?: boolean } = {}): EditRow[] {
+  const rows = editRowsForMedia(source)
+  // A link's video: Download first, on its own (video links spec §4.2).
+  if (!opts.link || !hasPicture(source)) return rows
+  return [
+    {
+      id: 'download',
+      label: 'Download',
+      target: source.format,
+      detail: { dim: '', bold: '' },
+      pane: { short: 'Saves the video as the site sends it.', long: '' },
+      verb: 'Saving',
+      gapAfter: true,
+    },
+    ...rows,
+  ]
+}
+
+function editRowsForMedia(source: MediaInfo): EditRow[] {
   const target = source.format
   const length = source.facts?.duration
   const speedRow: EditRow = {

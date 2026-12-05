@@ -145,7 +145,7 @@ function entryFor(
 function ytDlp(bin: Buffer, sha256 = sha(bin)): CatalogEntry {
   return {
     id: 'yt-dlp',
-    title: 'YouTube links',
+    title: 'Video links',
     summary: 's',
     minMacos: 14,
     assets: {

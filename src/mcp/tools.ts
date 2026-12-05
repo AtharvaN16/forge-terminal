@@ -28,6 +28,7 @@ import {
 } from '../core/errors.js'
 import type { BoostScale } from '../core/extension-targets.js'
 import { sniffKind } from '../core/folder.js'
+import { readLink } from '../core/links.js'
 import { probeFiles } from '../core/probe-report.js'
 import {
   errorJson,
@@ -40,10 +41,10 @@ import {
   type ScaleJson,
 } from '../core/report-data.js'
 import { DEFAULT_DETAIL } from '../core/transcribe/detail.js'
-import { readLink } from '../core/links.js'
 import type { NotesSkipped } from '../core/transcribe/notes-languages.js'
 import { parseSize } from '../core/units.js'
 import { VERSION } from '../shell/theme.js'
+import { knownFolder } from '../utils/known-folders.js'
 import { clipboardSupported, type Pasteboard, systemPasteboard } from '../utils/pasteboard.js'
 import type {
   CardArgs,
@@ -63,7 +64,11 @@ import { resizeSpec, splitIntent } from './schemas.js'
  * The server's stdin is the protocol. Nothing a tool runs may prompt or read
  * it. An encrypted PDF takes the `password` argument or is refused.
  */
-const NO_PROMPT = { interactive: false } as const
+/** No prompt; and a link's result goes to Downloads, the server's own folder being nobody's. */
+const NO_PROMPT = {
+  interactive: false,
+  linkOutput: `${knownFolder('Downloads')}${sep}`,
+} as const
 
 /**
  * The SDK runs tools/call requests concurrently. Each writing call checks its

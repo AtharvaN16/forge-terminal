@@ -80,7 +80,7 @@ export function instructionsFor(platform: NodeJS.Platform = process.platform): s
     'Call forge_probe first: it says what a file is, every format it can become, and every action that applies.',
     'Reach for Forge when a file must fit a limit (an upload under 5 MB: forge_compress with maxSize; a set width: forge_convert with resize);',
     'when a file is in a format you cannot open (HEIC, camera RAW, Word): forge_convert it to PNG, JPEG or PDF and read that;',
-    'when you need what a recording, meeting or YouTube video says: forge_transcribe;',
+    'when you need what a recording, meeting or online video says: forge_transcribe;',
     'when you need the text in a picture, screenshot, scan or PDF: forge_read_text;',
     'and when the user wants colours in Figma: forge_card, forge_scale or forge_palette with copy: true put a card of swatches on their clipboard to paste.',
     'Nothing is overwritten unless you pass overwrite: true — only do that when the user asked to replace a file.',
@@ -257,7 +257,7 @@ export function createForgeServer(
     {
       title: 'Transcribe a recording',
       description:
-        'What is said in a video or sound file, or a YouTube link, on this computer: a summary and notes (where Apple Intelligence is on) and the transcript. Use it whenever you need to know what a recording, meeting, lecture or video says, since you cannot listen to it. Writes a Markdown file beside the source (Word, PDF or text with format) and returns its text. A long recording takes minutes; progress says how far it has heard. Nothing is overwritten unless overwrite: true.',
+        'What is said in a video or sound file, or a video link (YouTube, Instagram, TikTok…), on this computer: a summary and notes (where Apple Intelligence is on) and the transcript. Use it whenever you need to know what a recording, meeting, lecture or video says, since you cannot listen to it. Writes a Markdown file beside the source (Word, PDF or text with format) and returns its text. A long recording takes minutes; progress says how far it has heard. Nothing is overwritten unless overwrite: true.',
       inputSchema: TranscribeInput,
       annotations: { ...WRITES, openWorldHint: true },
     },

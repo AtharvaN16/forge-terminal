@@ -5,6 +5,7 @@ import type { SourceInfo } from '../../core/types.js'
 import { formatBytes } from '../../core/units.js'
 import { lastSegment } from '../../utils/last-segment.js'
 import { printable } from '../../utils/printable.js'
+import type { StagedLink } from '../link-stage.js'
 import { cardFacts } from '../stage.js'
 import { Text } from '../Text.js'
 import { useTheme } from '../ThemeContext.js'
@@ -23,18 +24,21 @@ export function FileCard({
   source,
   width,
   dim = false,
+  link,
 }: {
   source: SourceInfo
   width: number
   /** Stepped back: the file is being worked on, and the work is what to read now. */
   dim?: boolean
+  /** The link the file was downloaded from: its site on the edge, its title, its uploader. */
+  link?: StagedLink | undefined
 }) {
   const palette = useTheme()
   const band = bandFor(width)
-  const name = printable(lastSegment(source.path) ?? source.path)
-  const label = FORMATS[source.format].label
+  const name = link?.title || printable(lastSegment(source.path) ?? source.path)
+  const label = link?.site ?? FORMATS[source.format].label
 
-  const facts = cardFacts(source)
+  const facts = [link?.uploader, cardFacts(source)].filter(Boolean).join(' · ')
 
   // Spec §13: the compact band drops the frame *and* the format and
   // dimensions, keeping only what identifies the file and how big it is.
@@ -48,6 +52,27 @@ export function FileCard({
     )
   }
 
+  return <CardFrame label={label} name={name} facts={facts} width={width} dim={dim} />
+}
+
+/**
+ * The card's frame alone: the tag in the top border, the name, the facts.
+ * A link not yet downloaded is drawn with it (video links spec §2).
+ */
+export function CardFrame({
+  label,
+  name,
+  facts,
+  width,
+  dim = false,
+}: {
+  label: string
+  name: string
+  facts: string
+  width: number
+  dim?: boolean
+}) {
+  const palette = useTheme()
   // Total drawn width, borders included. Capped so a wide terminal gets a
   // card rather than a rule stretching to the far edge.
   const outer = Math.min(width, CARD_WIDTH)

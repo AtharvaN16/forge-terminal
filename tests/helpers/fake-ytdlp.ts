@@ -24,6 +24,10 @@ export interface YtScenario {
   fixedByUpdate?: boolean
   /** Print the facts, then wait to be killed. */
   hang?: boolean
+  /** A real file to hand over as the download (a video, for the app to probe). */
+  file?: string
+  /** Wait this long after the facts before the bytes and the file: a slow download. */
+  delayMs?: number
 }
 
 /**
@@ -63,11 +67,18 @@ if (s.hang) {
   }, 250)
 }
 else {
-  for (const [d, t] of s.bytes ?? [[1024, 4096], [4096, 4096]]) console.log('forge-bytes ' + d + ' ' + t)
-  const video = a.includes('--merge-output-format')
-  const out = a[a.indexOf('-o') + 1].replace('%(ext)s', video ? 'mp4' : 'm4a')
-  fs.writeFileSync(out, video ? 'video' : 'sound')
-  console.log('forge-file ' + out)
+  const finish = () => {
+    for (const [d, t] of s.bytes ?? [[1024, 4096], [4096, 4096]]) console.log('forge-bytes ' + d + ' ' + t)
+    const video = a.includes('--merge-output-format')
+    const out = a[a.indexOf('-o') + 1].replace('%(ext)s', video ? 'mp4' : 'm4a')
+    if (s.file) fs.copyFileSync(s.file, out)
+    else fs.writeFileSync(out, video ? 'video' : 'sound')
+    console.log('forge-file ' + out)
+  }
+  if (s.delayMs) {
+    console.log('forge-bytes 1024 4096')
+    setTimeout(finish, s.delayMs)
+  } else finish()
 }
 `
   await writeFile(join(version, 'yt-dlp'), script)

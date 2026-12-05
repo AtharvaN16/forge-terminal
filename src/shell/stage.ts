@@ -5,6 +5,7 @@ import type { InputFailure } from '../core/resolve.js'
 import type { SourceInfo } from '../core/types.js'
 import { formatBytes } from '../core/units.js'
 import { displayName } from '../utils/display-path.js'
+import { type StagedLink, stagedLinkCard } from './link-stage.js'
 import type { ShellMode } from './theme.js'
 import { folderFacts } from './watch-art.js'
 
@@ -17,6 +18,12 @@ export interface Stage {
    * Gone as soon as anything else joins the stage.
    */
   folder?: FolderScan
+  /**
+   * The link the one staged video was downloaded from (video links spec
+   * §2): its card keeps the site, title and uploader, edit offers Download,
+   * and Save as has no Same location. Gone as soon as anything joins it.
+   */
+  link?: StagedLink
 }
 
 /** A folder dropped onto an empty home: its files, and the folder itself. */
@@ -126,13 +133,17 @@ export function stagedView(stage: Stage, fresh: number, mode?: ShellMode): Stage
     : allPdf(sources)
       ? 'PDFs'
       : 'files'
+  const card = (s: SourceInfo): StagedFile => ({
+    name: displayName(s.path),
+    tag: FORMATS[s.format].label,
+    size: formatBytes(s.bytes),
+    facts: cardFacts(s),
+  })
+  const { link } = stage
   return {
-    files: sources.map((s) => ({
-      name: displayName(s.path),
-      tag: FORMATS[s.format].label,
-      size: formatBytes(s.bytes),
-      facts: cardFacts(s),
-    })),
+    files: sources.map((s) =>
+      link && sources.length === 1 ? stagedLinkCard(link, card(s)) : card(s),
+    ),
     headline: `${sources.length} ${noun}`,
     total: formatBytes(sources.reduce((n, s) => n + s.bytes, 0)),
     fresh: Math.max(0, Math.min(fresh, sources.length)),

@@ -198,8 +198,8 @@ forge transcribe "https://www.youtube.com/watch?v=..." --language en
   transcript.
 - On Windows the upstream whisper.cpp build needs the Microsoft Visual C++
   Redistributable; if it is missing, Forge says so and links it.
-- YouTube links need yt-dlp: `forge extensions add yt-dlp` installs upstream's
-  own build on every OS (and updates it when YouTube breaks it). A yt-dlp of
+- Video links need yt-dlp: `forge extensions add yt-dlp` installs upstream's
+  own build on every OS (and updates it when a site breaks it). A yt-dlp of
   your own on PATH also works; Forge never updates that one.
 - Overrides: `FORGE_WHISPER_CLI`, `FORGE_FFMPEG`, `FORGE_WHISPER_MODEL` (any
   ggml `.bin`, e.g. a larger model for accuracy).
@@ -357,6 +357,37 @@ so — and it encodes a candidate to find out rather than guessing:
   ↵ convert another · c convert to WebP · o open · s show in finder · ctrl-c close app
 ```
 
+## Video links
+
+Paste a video's link on home — YouTube, Instagram, TikTok, X, Vimeo, Reddit
+or any of the sites yt-dlp reads — and it becomes the video, as if you had
+dropped the file. Its card shows the site, the title and who posted it.
+
+- **Edit → Download** saves it as the site sent it, named after its title.
+  Download is the first row in edit, and only for a link.
+- **Convert, compress, edit and transcribe** work on it as on any video:
+  a GIF, a smaller copy for WhatsApp, a clip, its notes. Only the result is
+  saved.
+- It downloads while you choose. If it is not in yet when you confirm,
+  Working says "Downloading", in real bytes, then carries on.
+- The first link needs yt-dlp, and ffmpeg to join the picture and the sound;
+  your own copies count. Forge offers both in the field, in one install.
+- A site that wants you signed in (Instagram, mostly) can borrow your
+  browser's sign-in. Forge offers your default browser's, once, and remembers
+  it for that site. Safari's needs Full Disk Access for your terminal: Forge
+  opens that setting.
+- One video per link: playlists, and posts with several videos, are refused.
+
+On the command line a link goes anywhere a file goes; a link alone downloads
+it. Results go to the current folder unless `-o` says:
+
+```bash
+forge 'https://www.instagram.com/reel/…'               # download it, under its title
+forge 'https://www.tiktok.com/@…/video/…' --to gif     # a GIF of it
+forge compress 'https://youtu.be/…' --max-size 25mb    # small enough for Discord
+forge 'https://…' --cookies-from-browser chrome         # a site that wants you signed in
+```
+
 ## The clipboard
 
 On a Mac, a copied image can be the file. Copy a screenshot (⌃⇧⌘4) or an
@@ -484,7 +515,7 @@ forge extensions add boost              # about 15 MB on Apple silicon, 16 MB on
 forge extensions add remove-background  # 32 KB on a Mac (Apple Vision); 46 to 52 MB on Windows and Linux
 forge extensions add heic               # about 0.5 MB; Windows and Linux
 forge extensions add whisper            # transcribe where Apple's recogniser is not (see above)
-forge extensions add yt-dlp             # YouTube links for transcribe, every OS
+forge extensions add yt-dlp             # video links, every OS
 forge extensions add video              # Forge's own ffmpeg, 25 MB; Apple-silicon Macs
 forge extensions remove boost
 ```
@@ -1103,7 +1134,7 @@ Eleven tools, deliberately few:
 | `forge_palette` | an image's main colours with their shares; `inside` gives one colour's shades; `svg` returns the card, `copy` puts it on the clipboard |
 | `forge_scale` | a 50–950 tonal scale with the colour at 500, rated for white and black text; the colour as hex, `rgb()`, `hsl()`, `oklch()` or a name; `svg` returns the card, `copy` puts it on the clipboard |
 | `forge_card` | named colours (`title`, `colours: [{ name, colour }]`, optional `subtitle` and `theme`) drawn as the SVG swatch card, or with `copy: true` put straight on the clipboard; paste into Figma for one layer per colour |
-| `forge_transcribe` | a video or sound file, or a YouTube link, into notes and a transcript (`to`, `detail`, `language`, `format`, `output`, `overwrite`); writes the file and returns its text |
+| `forge_transcribe` | a video or sound file, or a video link, into notes and a transcript (`to`, `detail`, `language`, `format`, `output`, `overwrite`); writes the file and returns its text |
 | `forge_read_text` | the text in a picture, screenshot, scan or PDF (`language`, `format`, `output`, `overwrite`); writes the file and returns its text |
 
 Paths must be absolute. Results come back as structured content in the

@@ -35,9 +35,12 @@ const on = {
   compress: (f: string) => f.includes(MODE_KINDS.compress),
   // edit's line is the start of compress's and convert's, so their tails must be gone.
   edit: (f: string) =>
-    f.includes(MODE_KINDS.edit) && !f.includes('Audio ·') && !f.includes('Modes ─'),
+    f.includes(MODE_KINDS.edit) &&
+    !f.includes('Audio · PDF') &&
+    !f.includes('Audio · Documents') &&
+    !f.includes('Modes ─'),
   colour: (f: string) => f.includes('extract colours'),
-  transcribe: (f: string) => f.includes('or a YouTube link'),
+  transcribe: (f: string) => f.includes('or a video link'),
   menu: (f: string) => f.includes('Modes ─') && f.includes('/convert'),
 }
 const reach = (app: Rendered, tab: keyof typeof on) => waitFor(() => on[tab](frame(app)))

@@ -1,6 +1,7 @@
 import { extname } from 'node:path'
 import { Command, CommanderError } from 'commander'
 import { expandTilde } from '../config/preferences.js'
+import { isSignInBrowser, SIGN_IN_BROWSERS, type SignInBrowser } from '../core/browsers.js'
 import { backgroundHex, parseColour } from '../core/colour/parse.js'
 import type { Rgb } from '../core/colour/space.js'
 import { parseAspect } from '../core/crop.js'
@@ -17,6 +18,7 @@ import type { ConvertOptions, CropSpec, FormatId, MediaOptions, ResizeSpec } fro
 import { parseSize } from '../core/units.js'
 import { VERSION } from '../shell/theme.js'
 import { CONFIG_KEYS, type ConfigIntent, type ConfigKey } from './config-command.js'
+import { allVideoLinks } from './link-inputs.js'
 
 export interface ConvertIntent {
   kind: 'convert'
@@ -46,6 +48,8 @@ export interface ConvertIntent {
    * dropped on this path (spec §4.6).
    */
   maxBytes?: number
+  /** `--cookies-from-browser`: a link's site gets this browser's sign-in (video links spec §5). */
+  signIn?: SignInBrowser
 }
 
 /**
@@ -56,6 +60,8 @@ export interface ConvertIntent {
 export interface CompressIntent {
   kind: 'compress'
   inputs: string[]
+  /** `--cookies-from-browser`: a link's site gets this browser's sign-in. */
+  signIn?: SignInBrowser
   /** Set by --quality. Mutually exclusive with maxBytes. */
   quality?: number
   /** Set by --max-size. The search decides the quality. */
@@ -177,6 +183,10 @@ export interface EditIntent {
   options: ConvertOptions
   /** A video's or sound file's cut, mute, speed…; refused for an image. */
   media?: MediaOptions
+  /** `forge <link>` alone: the video saved as the site sent it (video links spec §6). */
+  download?: boolean
+  /** `--cookies-from-browser`: a link's site gets this browser's sign-in. */
+  signIn?: SignInBrowser
   force: boolean
   recursive: boolean
   concurrency?: number
@@ -262,7 +272,7 @@ export interface WatchIntent {
 }
 
 /**
- * `forge transcribe <file|link>`: a video or audio file, or a YouTube link,
+ * `forge transcribe <file|link>`: a video or audio file, or a video link,
  * into a Markdown, Word, PDF or text file (spec 2026-10-17-transcribe-design §4.5).
  */
 export interface TranscribeIntent {
@@ -455,7 +465,7 @@ Other commands:
   forge clip               compress the copied image and put it back (--to, --quality,
                            --max-size, --save [folder], --undo)
   forge transcribe <file | link>
-                           a video or audio file, or a YouTube link, into notes
+                           a video or audio file, or a video link, into notes
                            (--to all | notes | transcript, --detail brief | standard | detailed,
                            --format md | docx | pdf | txt, --language <id>, -o <path>, --force)
   forge watch <folder> --to <format>
@@ -479,8 +489,8 @@ export function commandsHelp(platform: NodeJS.Platform = process.platform): stri
   if (platform === 'darwin') return COMMANDS_HELP
   const extras = platform === 'win32' ? 'boost and whisper' : 'whisper and heic'
   return COMMANDS_HELP.replace(
-    'a video or audio file, or a YouTube link, into notes',
-    'a video or audio file, or a YouTube link, into a transcript',
+    'a video or audio file, or a video link, into notes',
+    'a video or audio file, or a video link, into a transcript',
   ).replace(
     'optional extras, such as boost and remove-background',
     `optional extras, such as ${extras}`,
@@ -1047,6 +1057,10 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     .option('--bitrate <kbps>', 'audio: bitrate, e.g. 128k')
     .option('--loudness <LUFS>', 'audio: even out loudness to this level, e.g. -16')
     .option('--clean-audio', 'video or audio: take out rumble and hiss, then even the level')
+    .option(
+      '--cookies-from-browser <browser>',
+      "video links: use this browser's sign-in (chrome, safari, firefox, brave, edge)",
+    )
     .option('--preset <name>', 'run a preset saved from Done, e.g. --preset blog')
     .option('--pages <ranges>', 'which pages to render, e.g. 3-7,12')
     .option('--dpi <n>', 'rasterisation resolution, 36-600', '150')
@@ -1090,6 +1104,17 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   }
 
   const opts = program.opts()
+  const signIn: SignInBrowser | undefined =
+    opts.cookiesFromBrowser === undefined
+      ? undefined
+      : isSignInBrowser(String(opts.cookiesFromBrowser).toLowerCase())
+        ? (String(opts.cookiesFromBrowser).toLowerCase() as SignInBrowser)
+        : (() => {
+            throw invalidArguments(
+              `Forge cannot use ${String(opts.cookiesFromBrowser)}'s sign-in.`,
+              `Pass one of: ${Object.keys(SIGN_IN_BROWSERS).join(', ')}.`,
+            )
+          })()
   const inputs = program.args
   // There is no stdout mode: `-o -` made a folder named `-`.
   if (opts.output === '-') throw invalidArguments('-o needs a file or folder, not -.')
@@ -1238,6 +1263,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     if (crop !== undefined) intent.crop = crop
     if (resize !== undefined) intent.resize = resize
     if (media !== undefined) intent.media = media
+    if (signIn) intent.signIn = signIn
     if (opts.to) intent.target = parseTarget(String(opts.to))
     if (opts.output !== undefined) intent.output = String(opts.output)
     if (opts.concurrency !== undefined) {
@@ -1404,6 +1430,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     }
     if (opts.quality !== undefined) compress.quality = parseQuality(String(opts.quality))
     if (opts.maxSize !== undefined) compress.maxBytes = parseMaxSize(opts.maxSize)
+    if (signIn) compress.signIn = signIn
     // Carried, not dropped: this branch used to have no field for it, so
     // `-o` was parsed and silently ignored while the output-exists refusal
     // told the user to "choose a different --output".
@@ -1433,6 +1460,22 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   }
 
   const to = opts.to ? parseTarget(String(opts.to)) : outputNamed
+  // A video link alone: saved as the site sent it, here or where -o says.
+  if (to === undefined && allVideoLinks(inputs)) {
+    const download: EditIntent = {
+      kind: 'edit',
+      inputs,
+      trim: false,
+      download: true,
+      options: { background, keepMetadata: Boolean(opts.keepMetadata) },
+      force: Boolean(opts.force),
+      recursive: false,
+      debug: Boolean(opts.debug),
+    }
+    if (signIn) download.signIn = signIn
+    if (opts.output !== undefined) download.output = String(opts.output)
+    return download
+  }
   if (to === undefined) {
     throw invalidArguments(
       'No target format given.',
@@ -1457,7 +1500,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   const dpi = Number(opts.dpi)
   if (!Number.isInteger(dpi) || dpi < 36 || dpi > 600) throw invalidDpi(opts.dpi)
 
-  const intent: Intent = {
+  const intent: ConvertIntent = {
     kind: 'convert',
     inputs,
     target: to,
@@ -1469,6 +1512,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     passwordStdin: Boolean(opts.passwordStdin),
   }
   if (opts.output !== undefined) intent.output = String(opts.output)
+  if (signIn) intent.signIn = signIn
   // Carried through as the raw range text, not parsed here: parsing needs
   // the source's page count, which is only known once resolveInputs/probe
   // has actually read the file (src/cli/execute.ts does that per source).

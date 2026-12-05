@@ -1,18 +1,14 @@
 /**
  * What transcribe holds on home (spec 2026-10-17-transcribe-design §4.4): a
- * video or sound file, or a YouTube link on its way to being one. Home draws
+ * video or sound file, or a video link on its way to being one. Home draws
  * it as its ordinary staged card; ↵ takes it on.
  */
 import { stat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
-import {
-  fileNotFound,
-  readUnavailable,
-  transcribeUnavailable,
-  untranscribable,
-} from '../core/errors.js'
+import { fileNotFound, transcribeUnavailable, untranscribable } from '../core/errors.js'
 import { sniffKind } from '../core/folder.js'
 import { FORMATS } from '../core/formats.js'
+import { siteName } from '../core/links.js'
 import { clock } from '../core/transcribe/markdown.js'
 import { type PageSource, pageSource } from '../core/transcribe/page-source.js'
 import { formatBytes } from '../core/units.js'
@@ -75,6 +71,15 @@ export async function readTranscribeFile(path: string): Promise<TranscribeSource
   return { kind: 'file', path, seconds, bytes: info.size }
 }
 
+/** The card's edge for a link: the site's name, from its address. */
+const siteOf = (url: string) => {
+  try {
+    return siteName(new URL(url).hostname)
+  } catch {
+    return 'Link'
+  }
+}
+
 /** Three dots that fill and empty: ·, ··, ···, ··. Held to three cells so the line does not shift. */
 const pulse = (tick: number) => '·'.repeat([1, 2, 3, 2][tick % 4] as number).padEnd(3)
 
@@ -100,7 +105,10 @@ export function transcribeCard(src: TranscribeSource, tick?: number): StagedFile
   }
   const card = (name: string, facts: string): StagedFile => ({
     name,
-    tag: 'YouTube',
+    tag:
+      src.kind === 'link' && src.phase === 'ready'
+        ? (src.facts.site ?? siteOf(src.url))
+        : siteOf(src.url),
     size: '',
     facts,
   })

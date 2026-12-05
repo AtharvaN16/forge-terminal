@@ -15,8 +15,8 @@ import {
 } from '../core/errors.js'
 import type { Finished } from '../core/finish-notice.js'
 import { sniffKind } from '../core/folder.js'
-import { looksLikeDirectory } from '../core/output-path.js'
 import { linkRefusal, readLink } from '../core/links.js'
+import { looksLikeDirectory } from '../core/output-path.js'
 import {
   clock,
   fileStem,

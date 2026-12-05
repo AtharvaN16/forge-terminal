@@ -119,8 +119,8 @@ describe('Tab on home', () => {
   })
 
   it('names every kind a mode takes on its line, and all five PDF actions', () => {
-    expect(MODE_KINDS.compress).toBe('Images · Video · Audio · PDF')
-    expect(MODE_KINDS.edit).toBe('Images · Video · Audio')
+    expect(MODE_KINDS.compress).toBe('Images · Video · Audio · PDF · Links')
+    expect(MODE_KINDS.edit).toBe('Images · Video · Audio · Links')
     for (const verb of ['split', 'merge', 'rotate', 'extract', 'delete'])
       expect(MODE_KINDS.pdf).toContain(verb)
   })

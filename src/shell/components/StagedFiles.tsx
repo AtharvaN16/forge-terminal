@@ -73,7 +73,7 @@ export function StagedFiles({
   if (sources.length === 1 && first) {
     return (
       <Box flexDirection="column">
-        <FileCard source={first} width={width} dim={dim} />
+        <FileCard source={first} width={width} dim={dim} link={stage.link} />
         {skipped}
       </Box>
     )

@@ -104,3 +104,29 @@ describe('edit rows for sound', () => {
     ])
   })
 })
+
+describe('edit rows for a link’s video (video links spec §4.2)', () => {
+  const reel: MediaInfo = { ...recording, path: '/tmp/forge-link-a/Run.mp4', format: 'mp4' }
+
+  it('puts Download first, on its own, above the rest', () => {
+    const rows = mediaEditRows(reel, { link: true })
+    expect(rows.map((r) => r.label).slice(0, 3)).toEqual(['Download', 'Trim', 'Mute'])
+    expect(rows[0]).toMatchObject({
+      id: 'download',
+      target: 'mp4',
+      gapAfter: true,
+      pane: { short: 'Saves the video as the site sends it.' },
+    })
+  })
+
+  it('runs Download through the media edit action', () => {
+    const [download] = mediaEditRows(reel, { link: true })
+    if (!download) throw new Error('no row')
+    expect(actionForRow(download)).toBe(mediaEditAction)
+    expect(rowValues(download)).toMatchObject({ tool: 'download', target: 'mp4' })
+  })
+
+  it('offers no Download for a file that was dropped', () => {
+    expect(mediaEditRows(reel).map((r) => r.id)).not.toContain('download')
+  })
+})

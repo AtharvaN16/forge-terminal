@@ -73,6 +73,18 @@ const absolutePath = z
 
 const paths = z.array(absolutePath).min(1)
 
+/** Files, or video links (video links spec §6): each link is downloaded first. */
+const pathsOrLinks = z
+  .array(
+    z
+      .string()
+      .refine(
+        (s) => isAbsolute(s) || /^https?:\/\//i.test(s),
+        'must be an absolute path or a link',
+      ),
+  )
+  .min(1)
+
 /**
  * Every schema here keeps to the JSON Schema all providers accept: no unions,
  * no constants, no numbers in `enum`. Gemini refuses those, Codex reads only a
@@ -147,7 +159,9 @@ export const ProbeInput = z.object({
 export const FormatsInput = z.object({})
 
 export const ConvertInput = z.object({
-  paths: paths.describe('Absolute paths of files, folders or globs to convert.'),
+  paths: pathsOrLinks.describe(
+    'Absolute paths of files, folders or globs to convert, or video links (YouTube, Instagram, TikTok…), downloaded first; a link’s result is saved to Downloads.',
+  ),
   to: z
     .enum(TARGETS)
     .optional()
@@ -217,7 +231,9 @@ export const ConvertInput = z.object({
 
 export const CompressInput = z
   .object({
-    paths: paths.describe('Absolute paths of files to compress.'),
+    paths: pathsOrLinks.describe(
+      'Absolute paths of files to compress, or video links, downloaded first; a link’s result is saved to Downloads.',
+    ),
     quality: z.number().int().min(1).max(100).optional().describe('Compress to this quality.'),
     maxSize: z.string().optional().describe('Compress until it fits, e.g. "500kb" or "2mb".'),
     dpi: z.number().int().min(36).max(600).optional().describe('For a PDF: image resolution.'),
@@ -449,7 +465,7 @@ const textOut = {
 }
 export const TranscribeInput = z.object({
   source: sourceOf.describe(
-    'A video or sound file (absolute path) or a YouTube link. A picture or PDF is read for its text instead',
+    'A video or sound file (absolute path) or a video link (YouTube, Instagram, TikTok…). A picture or PDF is read for its text instead',
   ),
   to: z
     .enum(['all', 'notes', 'transcript'])

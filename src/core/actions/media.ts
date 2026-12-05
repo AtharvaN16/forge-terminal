@@ -1,6 +1,6 @@
 import { cropSuffix, largestBox } from '../crop.js'
 import { extractTarget } from '../media.js'
-import { placeOutput, suffixedImagePath } from '../output-path.js'
+import { placeOutput, resolveOutputPath, suffixedImagePath } from '../output-path.js'
 import { resizedSize, sizeSuffix } from '../resize.js'
 import { isTurn, turnSuffix } from '../turn.js'
 import type {
@@ -24,6 +24,8 @@ import type { Action, OptionSpec } from './index.js'
  */
 
 export type MediaTool =
+  /** A link's video, saved as the site sent it (video links spec §4.2). */
+  | 'download'
   | 'cut'
   | 'mute'
   | 'speed'
@@ -64,6 +66,7 @@ const soleMedia = (sources: SourceInfo[]): MediaInfo | undefined =>
   sources.length === 1 && sources[0]?.kind === 'media' ? sources[0] : undefined
 
 const isTool = (v: unknown): v is MediaTool =>
+  v === 'download' ||
   v === 'cut' ||
   v === 'mute' ||
   v === 'speed' ||
@@ -82,6 +85,8 @@ export interface MediaEditRequest {
   rotate?: Turn
   /** Take the sound out as a file of its own (named `-audio`). */
   extract?: boolean
+  /** Nothing done: a link's download, saved under its own name, no suffix. */
+  download?: boolean
   /** Absent: the source's own format. */
   target?: FormatId
   output?: string
@@ -128,13 +133,16 @@ export function planMediaEdit(
       }
     }
     const root = req.roots?.get(source.path)
-    const named = suffixedImagePath({
+    const where = {
       sourcePath: source.path,
       target,
-      suffix: suffixFor(source, req),
       ...(req.output === undefined ? {} : { output: req.output }),
       ...(root === undefined ? {} : { sourceRoot: root }),
-    })
+    }
+    // Both streams copied, so the download is what the site sent, rewrapped.
+    const named = req.download
+      ? resolveOutputPath(where)
+      : suffixedImagePath({ ...where, suffix: suffixFor(source, req) })
     return {
       op: 'convert' as const,
       sources: [source] as [MediaInfo],
@@ -184,6 +192,7 @@ export const mediaEditAction: Action = {
       if (!cut) return []
       req.media = { cut }
     }
+    if (tool === 'download') req.download = true
     if (tool === 'mute') req.media = { mute: true }
     if (tool === 'speed') {
       const speed = values.speed

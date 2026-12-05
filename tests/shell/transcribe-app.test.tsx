@@ -131,9 +131,9 @@ describe('transcribe on home', () => {
   it('5 makes transcribe the mode, asking for a file: video, sound, a picture or a PDF, or a link', async () => {
     const { app } = await setUp()
     app.stdin.write('5')
-    await until(() => frame(app).includes('or a YouTube link'))
+    await until(() => frame(app).includes('or a video link'))
     expect(frame(app)).toContain('Drop a file here')
-    expect(frame(app)).toContain('Video · Audio · Images · PDF · or a YouTube link')
+    expect(frame(app)).toContain('Video · Audio · Images · PDF · or a video link')
     expect(frame(app)).toContain('OR search or enter a file path…')
     // Holding tab names the formats, as on convert's home (spec 2026-10-23 §5.4).
     expect(frame(app).split('\n').at(-1)).toMatch(/tab supported formats · 1–6 ←→ mode/)
@@ -142,7 +142,7 @@ describe('transcribe on home', () => {
   it('says only English is understood on the key row, at its left edge, where there is room', async () => {
     const { app } = await setUp('available', { width: 110 })
     app.stdin.write('5')
-    await until(() => frame(app).includes('or a YouTube link'))
+    await until(() => frame(app).includes('or a video link'))
     const lines = frame(app).split('\n')
     expect(lines.at(-1)).toMatch(/^\s{1,6}Notes only in English\s+tab supported formats/)
     expect(lines.filter((l) => l.includes('English'))).toHaveLength(1)
@@ -153,13 +153,13 @@ describe('transcribe on home', () => {
     app.stdin.write('/transcribe')
     await settle()
     app.stdin.write(ENTER)
-    await until(() => frame(app).includes('or a YouTube link'))
+    await until(() => frame(app).includes('or a video link'))
   }, 30_000)
 
   it('a dropped video waits as its card: its length and size', async () => {
     const { app, input } = await setUp()
     app.stdin.write('5')
-    await until(() => frame(app).includes('or a YouTube link'))
+    await until(() => frame(app).includes('or a video link'))
     // A whole path at once is a drop: read, no ↵ needed.
     app.stdin.write(input)
     await until(() => frame(app).includes('1:01:57'))
@@ -171,7 +171,7 @@ describe('transcribe on home', () => {
     const { app } = await setUp('available', { read: true })
     const png = await makePng(await makeTempDir(), 'still.mp4')
     app.stdin.write('5')
-    await until(() => frame(app).includes('or a YouTube link'))
+    await until(() => frame(app).includes('or a video link'))
     app.stdin.write(png)
     await until(() => frame(app).includes('40×20'))
     expect(frame(app)).toContain('still.mp4')
@@ -182,7 +182,7 @@ describe('transcribe on home', () => {
     const { app } = await setUp()
     const png = await makePng(await makeTempDir(), 'still.png')
     app.stdin.write('5')
-    await until(() => frame(app).includes('or a YouTube link'))
+    await until(() => frame(app).includes('or a video link'))
     app.stdin.write(png)
     // Where the helper cannot read, the read-text extension can, and is offered for this machine.
     await until(() => frame(app).includes('Needs the read-text extension.'))
@@ -194,7 +194,7 @@ describe('transcribe on home', () => {
       facts: { title: 'Me at the zoo', uploader: 'jawed', duration: 19, is_live: false },
     })
     app.stdin.write('5')
-    await until(() => frame(app).includes('or a YouTube link'))
+    await until(() => frame(app).includes('or a video link'))
     app.stdin.write('https://youtu.be/jNQXAC9IVRw')
     await settle()
     app.stdin.write(ENTER)
@@ -206,7 +206,7 @@ describe('transcribe on home', () => {
   it('a playlist is refused under the field', async () => {
     const { app } = await setUp()
     app.stdin.write('5')
-    await until(() => frame(app).includes('or a YouTube link'))
+    await until(() => frame(app).includes('or a video link'))
     app.stdin.write('https://www.youtube.com/playlist?list=PL590L5WQmH8fJ54F369BLDSqIwcs-TCfs')
     await settle()
     app.stdin.write(ENTER)
@@ -216,7 +216,7 @@ describe('transcribe on home', () => {
   it('a link that names no video is refused under the field, not looked for as a file', async () => {
     const { app } = await setUp()
     app.stdin.write('5')
-    await until(() => frame(app).includes('or a YouTube link'))
+    await until(() => frame(app).includes('or a video link'))
     app.stdin.write('https://www.youtube.com/@RSAorg')
     await settle()
     app.stdin.write(ENTER)
@@ -235,7 +235,7 @@ describe('transcribe, from ↵ to Done', () => {
   ) {
     const s = await setUp(notes, opts)
     s.app.stdin.write('5')
-    await until(() => frame(s.app).includes('or a YouTube link'))
+    await until(() => frame(s.app).includes('or a video link'))
     s.app.stdin.write(s.input)
     await until(() => frame(s.app).includes('1:01:57'))
     await settle()
@@ -324,7 +324,7 @@ describe('transcribe, from ↵ to Done', () => {
         app.stdin.write(k)
         await settle(150)
       }
-      await until(() => frame(app).includes('or a YouTube link'))
+      await until(() => frame(app).includes('or a video link'))
     }
   }, 60_000)
 
@@ -430,7 +430,7 @@ describe('transcribe, from ↵ to Done', () => {
     await settle()
     app.stdin.write(ESC)
     await until(
-      () => frame(app).includes('or a YouTube link') || frame(app).includes('↵  transcribe'),
+      () => frame(app).includes('or a video link') || frame(app).includes('↵  transcribe'),
     )
     expect(frame(app)).toContain('talk.mp4')
   }, 40_000)
@@ -450,7 +450,7 @@ describe('transcribe, from ↵ to Done', () => {
     await until(() => frame(app).includes('✓ talk.md'))
     await settle()
     app.stdin.write(ENTER)
-    await until(() => frame(app).includes('or a YouTube link'))
+    await until(() => frame(app).includes('or a video link'))
     expect(frame(app)).not.toContain('talk.mp4')
   }, 40_000)
 })
@@ -464,7 +464,7 @@ describe('the Format step', () => {
   async function atFormat(opts: Parameters<typeof setUp>[1] = {}) {
     const s = await setUp('available', opts)
     s.app.stdin.write('5')
-    await until(() => frame(s.app).includes('or a YouTube link'))
+    await until(() => frame(s.app).includes('or a video link'))
     s.app.stdin.write(s.input)
     await until(() => frame(s.app).includes('1:01:57'))
     await settle()
@@ -539,7 +539,7 @@ describe('the Format step', () => {
   it("lists PDF where Apple's helper is not: Forge writes it (Windows, Linux, before macOS 26)", async () => {
     const s = await setUp('available', { whisper: true })
     s.app.stdin.write('5')
-    await until(() => frame(s.app).includes('or a YouTube link'))
+    await until(() => frame(s.app).includes('or a video link'))
     s.app.stdin.write(s.input)
     await until(() => frame(s.app).includes('1:01:57'))
     await settle()
@@ -570,7 +570,7 @@ describe('the Format step', () => {
       run: [{ ...RESULT, notes: undefined, segments: [{ start: 0, end: 3, text: 'नमस्ते' }] }],
     })
     s.app.stdin.write('5')
-    await until(() => frame(s.app).includes('or a YouTube link'))
+    await until(() => frame(s.app).includes('or a video link'))
     s.app.stdin.write(s.input)
     await until(() => frame(s.app).includes('1:01:57'))
     await settle()
@@ -656,7 +656,7 @@ describe('transcribe’s Working', () => {
   async function working(run: object[], pick: 'all' | 'transcript' = 'all') {
     const s = await setUp('available', { run, hang: true })
     s.app.stdin.write('5')
-    await until(() => frame(s.app).includes('or a YouTube link'))
+    await until(() => frame(s.app).includes('or a video link'))
     s.app.stdin.write(s.input)
     await until(() => frame(s.app).includes('1:01:57'))
     await settle()
@@ -719,7 +719,7 @@ describe('reading a picture or PDF, from ↵ to Done (spec 2026-10-23-extract-te
     const s = await setUp('available', { read: true, ...opts })
     const file = await make(await makeTempDir())
     s.app.stdin.write('5')
-    await until(() => frame(s.app).includes('or a YouTube link'))
+    await until(() => frame(s.app).includes('or a video link'))
     s.app.stdin.write(file)
     await until(() => frame(s.app).includes('↵  transcribe') || /↵ +transcribe/.test(frame(s.app)))
     await settle()
@@ -824,7 +824,7 @@ describe('a screenshot on the clipboard (spec 2026-10-23-extract-text-design §3
     )
     await until(() => frame(app).includes('1 convert'))
     app.stdin.write('5')
-    await until(() => frame(app).includes('or a YouTube link'))
+    await until(() => frame(app).includes('or a video link'))
     app.stdin.write(CTRL_V)
     await until(() => frame(app).includes('Copied image'))
     await settle()

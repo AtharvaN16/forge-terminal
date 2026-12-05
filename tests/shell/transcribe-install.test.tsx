@@ -85,15 +85,15 @@ describe('a YouTube link with no yt-dlp', () => {
     const frame = () => plain(app.lastFrame())
     await until(() => frame().includes('1 convert'))
     app.stdin.write('5')
-    await until(() => frame().includes('or a YouTube link'))
+    await until(() => frame().includes('or a video link'))
     app.stdin.write('https://youtu.be/jNQXAC9IVRw')
     await settle()
     app.stdin.write(ENTER)
-    await until(() => frame().includes('YouTube links need yt-dlp · 37.1 MB download'))
+    await until(() => frame().includes('Video links need yt-dlp · 37.1 MB download'))
     expect(frame()).toContain('↵ install')
     expect(frame()).not.toContain('or paste another link')
     // The card keeps only the link.
-    expect(frame()).not.toMatch(/│ YouTube links need/)
+    expect(frame()).not.toMatch(/│ Video links need/)
 
     app.stdin.write(ENTER)
     await until(() => frame().includes('Installing yt-dlp'))

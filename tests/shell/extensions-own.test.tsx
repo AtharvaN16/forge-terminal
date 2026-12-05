@@ -122,24 +122,24 @@ const frame = (f: { lastFrame(): string | undefined }) => f.lastFrame() ?? ''
 describe('/extensions — a tool the user has themselves', () => {
   it('uses theirs by itself: the card says so, and Forge’s copy is removed', async () => {
     const { manager } = fake({ quick: MINE, forgeInstalled: true })
-    const f = await openOn(manager, 'YouTube links')
+    const f = await openOn(manager, 'Video links')
     await until(() => frame(f).includes('Uses your copy'))
     const out = frame(f)
-    expect(out).toContain('Transcribe YouTube videos')
+    expect(out).toContain('Downloads videos from links')
     expect(out).not.toContain('yt-dlp fetches their sound')
     expect(out).toMatch(/╭─ yt-dlp ─/)
     expect(out).toMatch(/Path {6}\/opt\/homebrew\/bin\/yt-dlp/)
     expect(out).toContain('2026.10.03 · latest')
     expect(out).toContain("Forge's copy removed · 37.1 MB freed")
     expect(out).not.toContain('↵ install')
-    expect(out).toMatch(/YouTube links\s+✓/)
+    expect(out).toMatch(/Video links\s+✓/)
     // Header, a blank row, then the card: the gap keeps the levels apart.
-    expect(out).toMatch(/Transcribe YouTube videos *\n.{0,30}\n.*╭─ yt-dlp/)
+    expect(out).toMatch(/Downloads videos from links *\n.{0,30}\n.*╭─ yt-dlp/)
   })
 
   it('never says latest when nobody could say', async () => {
     const { manager } = fake({ quick: MINE, unknown: true })
-    const f = await openOn(manager, 'YouTube links')
+    const f = await openOn(manager, 'Video links')
     await until(() => frame(f).includes('Uses your copy'))
     await new Promise((r) => setTimeout(r, 60))
     expect(frame(f)).toMatch(/Version {3}2026\.10\.03 /)
@@ -148,7 +148,7 @@ describe('/extensions — a tool the user has themselves', () => {
 
   it('↵ on theirs installs nothing of Forge’s', async () => {
     const { manager, calls } = fake({ quick: MINE })
-    const f = await openOn(manager, 'YouTube links')
+    const f = await openOn(manager, 'Video links')
     await until(() => frame(f).includes('Uses your copy'))
     f.stdin.write(ENTER)
     await new Promise((r) => setTimeout(r, 60))
@@ -157,7 +157,7 @@ describe('/extensions — a tool the user has themselves', () => {
 
   it('not found by itself: Already have yt-dlp? — c checks this Mac, ↵ uses what it found', async () => {
     const { manager, calls } = fake({ deep: { ...MINE, path: '/Users/x/.local/bin/yt-dlp' } })
-    const f = await openOn(manager, 'YouTube links')
+    const f = await openOn(manager, 'Video links')
     expect(frame(f)).toContain('Not installed')
     expect(frame(f)).toContain('37.1 MB download')
     expect(frame(f)).toContain('Already have yt-dlp?')
@@ -173,7 +173,7 @@ describe('/extensions — a tool the user has themselves', () => {
   it('still not found: Path takes a dropped or typed file; a wrong one says so', async () => {
     const good = { ...MINE, path: '/tools/yt-dlp', homebrew: false }
     const { manager, calls } = fake({ probe: (p) => (p === '/tools/yt-dlp' ? good : undefined) })
-    const f = await openOn(manager, 'YouTube links')
+    const f = await openOn(manager, 'Video links')
     f.stdin.write('c')
     await until(() => frame(f).includes('Not found on this Mac'))
     expect(frame(f)).toContain('Drop it here, or type it')
@@ -194,10 +194,10 @@ describe('/extensions — a tool the user has themselves', () => {
 
   it('a newer version: one key updates theirs, with its clock', async () => {
     const { manager, calls } = fake({ quick: MINE, newer: '2026.11.02' })
-    const f = await openOn(manager, 'YouTube links')
+    const f = await openOn(manager, 'Video links')
     await until(() => frame(f).includes('2026.11.02 available'))
     expect(frame(f)).toContain('↵ update')
-    expect(frame(f)).toMatch(/YouTube links\s+update/)
+    expect(frame(f)).toMatch(/Video links\s+update/)
     f.stdin.write(ENTER)
     await until(() => calls.update === 1)
   })
@@ -208,7 +208,7 @@ describe('/extensions — a tool the user has themselves', () => {
       ['linux', 'this computer'],
     ] as const) {
       const { manager } = fake({ deep: { ...MINE, path: '/home/x/.local/bin/yt-dlp' } })
-      const f = await openOn(manager, 'YouTube links', platform, 80)
+      const f = await openOn(manager, 'Video links', platform, 80)
       const out = frame(f)
       expect(out).not.toContain('Mac')
       const ask = out.split('\n').find((l) => l.includes('Already have yt-dlp?'))

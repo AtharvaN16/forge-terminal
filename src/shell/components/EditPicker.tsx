@@ -104,9 +104,17 @@ export function EditPicker({
     row.extension ? tools[row.extension] : READY
   // Where a tool has no row (Linux has no Boost), the blank row follows the
   // last AI row there is, so it still splits AI from built-in.
-  const gapAfter =
-    rows.find((r) => r.gapAfter)?.id ??
-    (rows.some((r) => r.id === GAP_AFTER) ? GAP_AFTER : rows.filter((r) => r.extension).at(-1)?.id)
+  // A link's video has two: after Download, and after Speed.
+  const marked = rows.filter((r) => r.gapAfter).map((r) => r.id)
+  const gaps = new Set(
+    marked.length > 0
+      ? marked
+      : [
+          rows.some((r) => r.id === GAP_AFTER)
+            ? GAP_AFTER
+            : rows.filter((r) => r.extension).at(-1)?.id,
+        ],
+  )
   const items: Choice[] = rows.flatMap((r): Choice[] => {
     const state = stateOf(r)
     const reason = r.tooLarge ?? (state?.kind === 'unsupported' ? state.reason : undefined)
@@ -115,7 +123,9 @@ export function EditPicker({
       label: r.label,
       ...(reason ? { disabled: true, hint: reason } : {}),
     }
-    return r.id === gapAfter ? [item, { value: GAP, label: '', hint: '', disabled: true }] : [item]
+    return gaps.has(r.id)
+      ? [item, { value: `${GAP}${r.id}`, label: '', hint: '', disabled: true }]
+      : [item]
   })
   // Where Select's cursor opens: the row chosen before, else the first that can be.
   const [at, setAt] = useState(() => {

@@ -220,8 +220,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     // themselves (`yt-dlp --update`, which checks its own signatures) when
     // YouTube breaks them. Windows runs a program only by its .exe name.
     id: 'yt-dlp',
-    title: 'YouTube links',
-    summary: 'Transcribe YouTube videos: yt-dlp fetches their sound',
+    title: 'Video links',
+    summary: 'Videos from links, to save, edit or transcribe: yt-dlp fetches them',
     // Transcribe runs on every Mac now (whisper.cpp where Apple's recogniser is
     // missing), so this follows the video extension's floor, not macOS 26.
     minMacos: 13,

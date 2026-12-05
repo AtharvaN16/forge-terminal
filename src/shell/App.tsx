@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, rmSync, statSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
@@ -18,7 +18,7 @@ import {
   type Preferences,
   savePreferences,
 } from '../config/preferences.js'
-import { destinationOption } from '../core/actions/destination.js'
+import { destinationAt, destinationOption } from '../core/actions/destination.js'
 import { boostAction, removeBackgroundAction } from '../core/actions/extension.js'
 import type { Action, OptionSpec } from '../core/actions/index.js'
 import { ACTIONS, compressAction, convertAction } from '../core/actions/index.js'
@@ -32,6 +32,7 @@ import {
   turnAction,
 } from '../core/actions/resize.js'
 import type { EditRecipe } from '../core/batch.js'
+import { browserName, type SignInBrowser } from '../core/browsers.js'
 import { putBack, saveCopy, type Taken, takeImage, undoClip } from '../core/clip.js'
 import { parseColour } from '../core/colour/parse.js'
 import { DEFAULT_STEPS, type StepSpec } from '../core/colour/scale.js'
@@ -44,7 +45,8 @@ import {
   ffmpegInstall,
   ffmpegMissing,
   isForgeError,
-  readUnavailable,
+  linkSignInBlocked,
+  linkUnavailable,
   unexpectedError,
   unsupportedCompress,
   unsupportedPdf,
@@ -54,12 +56,12 @@ import { boostScales } from '../core/extension-targets.js'
 import { finishedOf } from '../core/finish-notice.js'
 import { type FolderScan, scanFolder, scanOfFiles } from '../core/folder.js'
 import { FORMATS, openingQuality } from '../core/formats.js'
+import { type Link, linkRefusal, readLink } from '../core/links.js'
 import { compressFloor, hasPicture, sizeUnitsFor, soundBytes } from '../core/media.js'
 import { uniqueOutputPath } from '../core/output-path.js'
 import type { Preset } from '../core/preset.js'
 import type { InputFailure } from '../core/resolve.js'
 import { type Suggestion, suggestFormat } from '../core/suggest.js'
-import { linkRefusal, readLink } from '../core/links.js'
 import type { Output } from '../core/transcribe/output.js'
 import { pageSource } from '../core/transcribe/page-source.js'
 import type {
@@ -77,14 +79,22 @@ import type {
 } from '../core/types.js'
 import { describeSize, formatBytes, parseSize } from '../core/units.js'
 import { checkWriteSafety } from '../core/write-safety.js'
+import { findFfmpeg } from '../engines/ffmpeg.js'
 import { encodeToBuffer, type ImageMeasure } from '../engines/image.js'
 import { encodeRefusal } from '../engines/media.js'
 import { pdfiumEngine, unlocks } from '../engines/pdfium.js'
 import { probe } from '../engines/registry.js'
-import { type FetchedSound, fetchSound, ytDlpMissing } from '../engines/video-link.js'
+import {
+  type FetchedSound,
+  type FetchedVideo,
+  fetchSound,
+  fetchVideo,
+  ytDlpMissing,
+} from '../engines/video-link.js'
 import type { ExtensionId } from '../extensions/catalog.js'
 import { assetFor, catalogEntry } from '../extensions/catalog.js'
 import type { Opened } from '../menu/command.js'
+import { defaultBrowser } from '../utils/default-browser.js'
 import { displayName, displayPath } from '../utils/display-path.js'
 import { lastSegment } from '../utils/last-segment.js'
 import type { Pasteboard } from '../utils/pasteboard.js'
@@ -112,6 +122,7 @@ import { ErrorLine } from './components/ErrorLine.js'
 import { ErrorPanel } from './components/ErrorPanel.js'
 import { ExactSizeStep } from './components/ExactSizeStep.js'
 import { FfmpegStep } from './components/FfmpegStep.js'
+import { CardFrame } from './components/FileCard.js'
 import { FilledField } from './components/FilledField.js'
 import { HeaderBar, isWorking } from './components/HeaderBar.js'
 import { HintBar } from './components/HintBar.js'
@@ -172,6 +183,16 @@ import { realUpdater, UpdateFlow, type Updater } from './flows/update.js'
 import { WatchFlow } from './flows/watch.js'
 import { useFocusIn } from './focus.js'
 import { HOME_MARGIN, MODE_FORMATS, type Row } from './home-art.js'
+import {
+  fetchedProgress,
+  type LinkSource,
+  linkCard,
+  linkNeed,
+  linkTitle,
+  linkVerb,
+  linkView,
+  type NeededTool,
+} from './link-stage.js'
 import { menuListRows } from './menu-art.js'
 import { motionEnabled, useTicker } from './motion.js'
 import { isStrayEscapeSequence } from './mouse.js'
@@ -182,6 +203,7 @@ import { largestPercent } from './resize-art.js'
 import { requestRestart } from './restart.js'
 import { openPath, revealLabel, revealPath } from './reveal.js'
 import { NOTICE_VERBS, noticeRun } from './run-notice.js'
+import { openFullDiskAccess, terminalName } from './sign-in.js'
 import {
   addToStage,
   batchMode,
@@ -254,6 +276,8 @@ export type Step =
   | 'crop'
   /** Video and sound with no ffmpeg here: the download, in place (video spec §3.7). */
   | 'ffmpeg'
+  /** ↵ on a link whose video is still coming: Downloading, then on by itself (video links spec §2). */
+  | 'link-wait'
   /** Video and sound: Trim's screen, and GIF's which part (video spec §3.4, §3.5). */
   | 'length'
   /** Sound: the bitrate, in kbps, as convert's and compress's quality. */
@@ -1193,7 +1217,7 @@ export function App({
   const [stage, setStage] = useState<Stage>(emptyStage())
   /**
    * Transcribe's own stage (spec 2026-10-17-transcribe-design §4.4): a video
-   * or sound file, or a YouTube link on its way to being one. Not `stage`:
+   * or sound file, or a video link on its way to being one. Not `stage`:
    * no engine reads video, and a link is no file at all.
    */
   const [transcribing, setTranscribing] = useState<TranscribeSource | undefined>(undefined)
@@ -1335,7 +1359,9 @@ export function App({
     mode === 'edit' && source?.kind === 'image'
       ? editRow(source, values.tool)
       : mode === 'edit' && source?.kind === 'media'
-        ? mediaEditRows(source).find((r) => r.id === values.tool)
+        ? mediaEditRows(source, { link: stage.link !== undefined }).find(
+            (r) => r.id === values.tool,
+          )
         : undefined
   /** Crop to shape's shape, from the row's pill: what its preview cuts. */
   const cropShape = shapeOf(enhancing, values.shape)
@@ -1580,6 +1606,267 @@ export function App({
     [lookUp, refuseOnHome],
   )
   /**
+   * A video link on home in convert, compress or edit (video links spec §2):
+   * not a file yet. Looked up, its tools offered, then downloaded while home
+   * holds its card; once in, it is staged as a dropped video is, its facts
+   * riding along (`Stage.link`).
+   */
+  const [linking, setLinking] = useState<LinkSource | undefined>(undefined)
+  const linkingRef = useRef<LinkSource | undefined>(undefined)
+  linkingRef.current = linking
+  /** The download running. */
+  const videoFetch = useRef<{ stop: AbortController; video: Promise<FetchedVideo> } | undefined>(
+    undefined,
+  )
+  /** The staged video's download, deleted once nothing staged is it. */
+  const linkFile = useRef<{ path: string; dir: string; dispose: () => Promise<void> } | undefined>(
+    undefined,
+  )
+  /** When ↵ found the video still coming: Working's clock. */
+  const linkWaitAt = useRef(0)
+  /**
+   * A site that wants a signed-in browser (§5): ↵ on its link borrows that
+   * browser's sign-in, or, for Safari's that could not be read, opens the
+   * Full Disk Access settings.
+   */
+  const [signInAsk, setSignInAsk] = useState<
+    { url: string; site: string; browser: SignInBrowser; blocked?: boolean } | undefined
+  >(undefined)
+  /** ↵ on a staged home, for a link that lands after ↵ was pressed (defined below). */
+  const enterStagedRef = useRef<(staged: Stage) => void>(() => {})
+
+  /** Lets a link go: its download stopped and its file deleted. */
+  const letGoLink = useCallback(() => {
+    const fetching = videoFetch.current
+    videoFetch.current = undefined
+    if (fetching) {
+      fetching.stop.abort()
+      fetching.video.then(
+        (got) => got.dispose(),
+        () => {},
+      )
+    }
+    setLinking(undefined)
+  }, [])
+
+  // The download goes once nothing staged is it; and with the app.
+  useEffect(() => {
+    const held = linkFile.current
+    if (held && !stage.sources.some((s) => s.path === held.path)) {
+      linkFile.current = undefined
+      void held.dispose()
+    }
+  }, [stage])
+  useEffect(
+    () => () => {
+      videoFetch.current?.stop.abort()
+      const held = linkFile.current
+      if (held) rmSync(held.dir, { recursive: true, force: true })
+    },
+    [],
+  )
+
+  /** A link's one yt-dlp run, from the facts the card shows to the video staged. */
+  const lookUpLink = useCallback(
+    /** `go`: on by itself once the video is in — ↵ (or ↵ install) was already pressed. */
+    (url: string, site: string, go = false, browser?: SignInBrowser) => {
+      const stop = new AbortController()
+      setSignInAsk(undefined)
+      setLinking({ phase: 'looking', url, site })
+      // `browser`: just said yes to, before the prefs holding it are read again.
+      const signIn = browser ?? livePrefs.signIn?.[site]
+      const video = (async () => {
+        const tools = await findFfmpeg()
+        if (!tools) throw ffmpegMissing(url)
+        return fetchVideo(url, tools.ffmpeg, {
+          signal: stop.signal,
+          ...(signIn ? { signIn } : {}),
+          onEvent: (e) => {
+            if (stop.signal.aborted) return
+            if (e.kind === 'facts') {
+              setLinking((l) => ({
+                phase: 'fetching',
+                url,
+                site,
+                facts: e.facts,
+                ...(go || (l?.phase === 'fetching' && l.go) ? { go: true } : {}),
+              }))
+            } else {
+              setLinking((l) =>
+                l?.phase === 'fetching' ? { ...l, fetched: { done: e.done, total: e.total } } : l,
+              )
+            }
+          },
+        })
+      })()
+      videoFetch.current = { stop, video }
+      const current = () => !stop.signal.aborted && videoFetch.current?.video === video
+      const fail = (e: unknown) => {
+        if (!current()) return
+        videoFetch.current = undefined
+        setLinking(undefined)
+        if (stepRef.current === 'link-wait') setStep('idle')
+        if (isForgeError(e) && e.code === 'link-sign-in' && !signIn) {
+          void defaultBrowser().then((browser) => {
+            setSignInAsk({ url, site, browser })
+            refuseOnHome(e, url)
+          })
+          return
+        }
+        if (isForgeError(e) && e.code === 'link-sign-in-blocked') {
+          setSignInAsk({ url, site, browser: signIn ?? 'safari', blocked: true })
+          refuseOnHome(linkSignInBlocked(signIn ?? 'safari', terminalName()), url)
+          return
+        }
+        refuseOnHome(isForgeError(e) ? e : unexpectedError(e), url)
+      }
+      video.then(async (got) => {
+        if (!current()) {
+          void got.dispose()
+          return
+        }
+        let info: SourceInfo
+        try {
+          info = await probe(got.path)
+        } catch (e) {
+          void got.dispose()
+          fail(e)
+          return
+        }
+        if (!current()) {
+          void got.dispose()
+          return
+        }
+        videoFetch.current = undefined
+        linkFile.current = { path: got.path, dir: dirname(got.path), dispose: got.dispose }
+        const held = linkingRef.current
+        const went = held?.phase === 'fetching' && held.go === true
+        const staged: Stage = {
+          sources: [info],
+          failures: [],
+          link: {
+            url,
+            site: got.facts.site ?? site,
+            title: linkTitle(got.facts),
+            uploader: got.facts.uploader,
+          },
+        }
+        setLinking(undefined)
+        setValues({})
+        setStage(staged)
+        setFresh({ count: 1, at: Date.now() })
+        if (went) {
+          setStep('idle')
+          enterStagedRef.current(staged)
+        }
+      }, fail)
+    },
+    [refuseOnHome, livePrefs.signIn],
+  )
+
+  /**
+   * A link pasted or typed in convert, compress or edit: what it needs first
+   * (yt-dlp, and ffmpeg to join the picture and the sound — the user's own
+   * count), else straight to its look-up. One link at a time, alone on home.
+   */
+  const stageLink = useCallback(
+    async (text: string, found: Extract<Link, { kind: 'video' }>) => {
+      // A submit's own clearing of the field comes after this returns.
+      await Promise.resolve()
+      setHomeError(undefined)
+      setSignInAsk(undefined)
+      letGoLink()
+      ++requestId.current
+      setStage(clearStage())
+      setText('')
+      const { resolveYtDlp } = await import('../extensions/own.js')
+      const [yt, ff] = await Promise.all([resolveYtDlp(), findFfmpeg()])
+      const tools: NeededTool[] = []
+      if (yt === undefined) {
+        const entry = catalogEntry('yt-dlp')
+        const asset = entry && assetFor(entry)
+        if (asset === undefined) {
+          refuseOnHome(ytDlpMissing(), text)
+          return
+        }
+        tools.push({ id: 'yt-dlp', name: 'yt-dlp', bytes: asset.bytes })
+      }
+      if (ff === undefined) {
+        const entry = catalogEntry('video')
+        const asset = entry && assetFor(entry)
+        if (asset === undefined) {
+          refuseOnHome(ffmpegMissing(text), text)
+          return
+        }
+        tools.push({ id: 'video', name: 'ffmpeg', bytes: asset.bytes })
+      }
+      if (tools.length > 0) {
+        setLinking({ phase: 'needs', url: found.url, site: found.site, tools })
+        return
+      }
+      lookUpLink(found.url, found.site)
+    },
+    [letGoLink, lookUpLink, refuseOnHome],
+  )
+
+  /** ↵ install on a link: every tool it needs, in real bytes, then on by itself. */
+  const installLinkTools = useCallback(
+    async (src: Extract<LinkSource, { phase: 'needs' }>) => {
+      const stop = new AbortController()
+      installAbort.current = stop
+      const total = src.tools.reduce((n, t) => n + t.bytes, 0)
+      const at = (done: number): LinkSource => ({
+        phase: 'installing',
+        url: src.url,
+        site: src.site,
+        tools: src.tools,
+        done,
+        total,
+      })
+      setLinking(at(0))
+      try {
+        const { installExtension } = await import('../extensions/manager.js')
+        let before = 0
+        for (const tool of src.tools) {
+          await installExtension(tool.id, {
+            signal: stop.signal,
+            onProgress: (done) => setLinking(at(before + done)),
+          })
+          before += tool.bytes
+        }
+        installAbort.current = undefined
+        // ↵ install meant "go": no second ↵ once the tools are in.
+        lookUpLink(src.url, src.site, true)
+      } catch (e) {
+        installAbort.current = undefined
+        setLinking(undefined)
+        if (!stop.signal.aborted) refuseOnHome(isForgeError(e) ? e : unexpectedError(e), src.url)
+      }
+    },
+    [lookUpLink, refuseOnHome],
+  )
+
+  /** ↵ on a link a site wanted signed in: that browser's sign-in, remembered for the site. */
+  const answerSignIn = useCallback(
+    (ask: { url: string; site: string; browser: SignInBrowser; blocked?: boolean }) => {
+      setHomeError(undefined)
+      setText('')
+      if (ask.blocked) {
+        setSignInAsk(undefined)
+        void openFullDiskAccess()
+        return
+      }
+      const signIn = { ...(livePrefs.signIn ?? {}), [ask.site]: ask.browser }
+      setLivePrefs((p) => ({ ...p, signIn }))
+      savePreferences({ signIn }).catch(() => {})
+      setSignInAsk(undefined)
+      // The look-up reads the browser from the prefs it closed over: pass it on.
+      lookUpLink(ask.url, ask.site, false, ask.browser)
+    },
+    [livePrefs.signIn, lookUpLink],
+  )
+
+  /**
    * Why the file in hand cannot go where it was sent (compress on a PNG, /pdf
    * on a photo). Live, not history: a block in `<Static>` can never be taken
    * back, and this one is only true of that file — it sat above the next
@@ -1629,7 +1916,9 @@ export function App({
   /** The rows the latest drop added, for their band — none while motion is off. */
   const freshRows = motionEnabled(palette.name) ? fresh.count : 0
   // The pulsing dots while a link is looked up.
-  const lookingUp = transcribing?.kind === 'link' && transcribing.phase === 'looking'
+  const lookingUp =
+    (transcribing?.kind === 'link' && transcribing.phase === 'looking') ||
+    linking?.phase === 'looking'
   const lookTick = useTicker(lookingUp && motionEnabled(palette.name), 350)
 
   /**
@@ -1668,9 +1957,14 @@ export function App({
    */
   /** ↵ install while it installs (a link that needs yt-dlp), ↵ enter otherwise. */
   const enterWord =
-    mode === 'transcribe' && transcribing && transcribeVerb(transcribing) === 'install'
-      ? 'install'
-      : 'enter'
+    signInAsk && text.trim() === signInAsk.url
+      ? signInAsk.blocked
+        ? 'open Settings'
+        : `use ${browserName(signInAsk.browser)}’s sign-in`
+      : (mode === 'transcribe' && transcribing && transcribeVerb(transcribing) === 'install') ||
+          (mode !== 'transcribe' && linking && linkVerb(linking, mode) === 'install')
+        ? 'install'
+        : 'enter'
   const enterCap: Row =
     (process.env.NO_COLOR ?? '') !== '' || palette.keycapBg === ''
       ? [{ text: `[↵ ${enterWord}]`, fg: keyIsDown('enter') ? palette.fg : palette.border }]
@@ -1695,9 +1989,11 @@ export function App({
       ? transcribing
         ? transcribeVerb(transcribing)
         : null
-      : staged
-        ? stagedVerb(stage, mode)
-        : null
+      : linking
+        ? linkVerb(linking, mode)
+        : staged
+          ? stagedVerb(stage, mode)
+          : null
   const presetsCap: Row =
     (process.env.NO_COLOR ?? '') !== '' || palette.keycapBg === ''
       ? [{ text: '[p presets]', fg: palette.border }]
@@ -1713,11 +2009,13 @@ export function App({
    * (mockups/own-tools-2026-10-round5.html, F2): the need and its size, then
    * the download on the same line — the G1 band, real bytes.
    */
-  const need = transcribeNeed(transcribing)
+  const linkNeeds = mode === 'transcribe' ? undefined : linkNeed(linking)
+  const need = mode === 'transcribe' ? transcribeNeed(transcribing) : linkNeeds
+  const needTools = linkNeeds?.tools ?? 'yt-dlp'
   const needRow: Row | undefined =
     need?.kind === 'needs'
       ? [
-          { text: 'YouTube links need yt-dlp', fg: palette.dim },
+          { text: `Video links need ${needTools}`, fg: palette.dim },
           { text: ' · ', fg: palette.border },
           { text: need.size, fg: palette.fg, bold: true },
           { text: ' download', fg: palette.dim },
@@ -1734,7 +2032,7 @@ export function App({
                     { text: ' '.repeat(NEED_BAND - k), bg: palette.track },
                   ]
             return [
-              { text: 'Installing yt-dlp  ', fg: palette.dim },
+              { text: `Installing ${needTools}  `, fg: palette.dim },
               ...band,
               { text: `  ${need.got}`, fg: palette.fg, bold: true },
               { text: ` of ${need.of}`, fg: palette.dim },
@@ -2084,6 +2382,17 @@ export function App({
       // ↵ waits for a drop still being read: acting on the stage as it stood
       // would let the read land mid-wizard and add files the run never sees.
       if (key.return && dropReading.current !== 0) return true
+      const link = linkingRef.current
+      if (key.return && mode !== 'transcribe' && link) {
+        if (link.phase === 'needs') void installLinkTools(link)
+        else if (link.phase === 'fetching') {
+          // Still coming: Working says so, and the mode's first step follows by itself.
+          linkWaitAt.current = Date.now()
+          setLinking({ ...link, go: true })
+          setStep('link-wait')
+        }
+        return true
+      }
       const held = transcribingRef.current
       if (key.return && mode === 'transcribe' && held) {
         const verb = transcribeVerb(held)
@@ -2329,6 +2638,16 @@ export function App({
   // esc on the size field goes back to the mode choice, once `Prompt` has
   // nothing left in the field to clear — the same "clear first, then back"
   // split Save as's name makes.
+  // esc while a link's video is still coming: the download stops, home again.
+  useKeys(
+    (_input, key) => {
+      if (!key.escape) return
+      letGoLink()
+      setStep('idle')
+    },
+    { isActive: step === 'link-wait' },
+  )
+
   useKeys(
     (_input, key) => {
       if (!key.escape || text !== '') return
@@ -2453,6 +2772,11 @@ export function App({
       if (transcribing) {
         installAbort.current?.abort()
         letGoTranscribing()
+        return
+      }
+      if (linking) {
+        installAbort.current?.abort()
+        letGoLink()
         return
       }
       // Nothing staged: esc lets what home is saying go to the scrollback.
@@ -3188,6 +3512,7 @@ export function App({
     } else if (only && staged.sources.length === 1) proceedWith(only)
     else if (stagedVerb(staged, mode) === 'pdf' && pdfCommand) runCommand(pdfCommand)
   }
+  enterStagedRef.current = enterStaged
 
   /**
    * Opened from the right-click menu: the files land as a drop would, once
@@ -3289,9 +3614,38 @@ export function App({
     })()
   }
 
+  /**
+   * A link on home outside transcribe (video links spec §2): refused when it
+   * names no video, else staged — in a mode that takes video.
+   */
+  const takeLink = useCallback(
+    (text: string, found: Link) => {
+      const refused =
+        linkRefusal(found) ??
+        (mode === 'pdf'
+          ? linkUnavailable('PDF takes documents.', undefined, {
+              shellHint: 'Paste it in convert, compress or edit.',
+            })
+          : undefined)
+      if (refused) {
+        // After the submit's own clearing of the field.
+        void Promise.resolve().then(() => refuseOnHome(refused, text))
+        return
+      }
+      if (found.kind === 'video') void stageLink(text, found)
+    },
+    [mode, refuseOnHome, stageLink],
+  )
+
   const readDrop = (pasted: string) => {
     if (mode === 'transcribe') {
       void stageTranscribing(pasted)
+      return
+    }
+    const pastedLink = mode === 'colour' ? undefined : readLink(trimPasted(pasted))
+    if (pastedLink) {
+      ++requestId.current
+      takeLink(trimPasted(pasted), pastedLink)
       return
     }
     const id = ++requestId.current
@@ -3376,10 +3730,21 @@ export function App({
         openColour({ palette: trimmed })
         return
       }
-      // Transcribe reads its own: a video or sound file, or a YouTube link.
+      // Transcribe reads its own: a video or sound file, or a video link.
       if (mode === 'transcribe') {
         setText('')
         void stageTranscribing(trimmed)
+        return
+      }
+      // ↵ on the link a site wanted signed in: borrow the browser's sign-in.
+      if (signInAsk && trimmed === signInAsk.url) {
+        answerSignIn(signInAsk)
+        return
+      }
+      const typedLink = readLink(trimmed)
+      if (typedLink) {
+        setText('')
+        takeLink(trimmed, typedLink)
         return
       }
       const id = ++requestId.current
@@ -3431,6 +3796,9 @@ export function App({
       openColour,
       hold,
       stageTranscribing,
+      signInAsk,
+      answerSignIn,
+      takeLink,
     ],
   )
 
@@ -5045,7 +5413,10 @@ export function App({
   // on convert's action, so only the mode knows its folder is `edited`.
   const destinationSpec =
     source && specFor('destination')
-      ? destinationOption(source, livePrefs, { subfolder: NEW_FOLDER[mode] })
+      ? stage.link
+        ? // A link's download sits in a temp folder: no Same location (spec §4.3).
+          destinationAt(undefined, livePrefs)
+        : destinationOption(source, livePrefs, { subfolder: NEW_FOLDER[mode] })
       : undefined
 
   /**
@@ -5137,6 +5508,10 @@ export function App({
     if (at === 'watch') return watchTrailNow
     if (at === 'transcribe') return transcribeTrailNow
     if (at === 'colour') return colourTrailNow
+    if (at === 'link-wait') {
+      const title = linking?.phase === 'fetching' ? linkTitle(linking.facts) : undefined
+      return { answers: title ? [title] : [], current: 'Downloading' }
+    }
     // Crop to shape ╱ 1:1: the preview is named by the shape it cuts.
     if (at === 'crop' && enhancing) {
       return {
@@ -5217,9 +5592,11 @@ export function App({
           ? transcribing
             ? 'or paste another link'
             : 'OR search or enter a file path…'
-          : staged
-            ? 'drop more, or type a path'
-            : 'OR search or enter a file path…'
+          : linking || stage.link
+            ? 'or paste another link'
+            : staged
+              ? 'drop more, or type a path'
+              : 'OR search or enter a file path…'
       }
       isActive
       variant="home"
@@ -5228,7 +5605,7 @@ export function App({
       intercept={homeKey}
       hint={emptyHint}
       typedHint={askingSearch ? undefined : sendHint}
-      placeholderRow={mode === 'transcribe' ? needRow : undefined}
+      placeholderRow={mode === 'transcribe' || linking ? needRow : undefined}
       row={row}
     />
   )
@@ -5818,7 +6195,7 @@ export function App({
             {step === 'edit' && !isBatch && source?.kind === 'media' ? (
               <EditPicker
                 format={FORMATS[source.format].label}
-                rows={mediaEditRows(source)}
+                rows={mediaEditRows(source, { link: stage.link !== undefined })}
                 tools={{}}
                 checking={false}
                 chosen={{ tool: values.tool, step: values.shape ?? values.turn ?? values.speed }}
@@ -6050,6 +6427,30 @@ export function App({
                     ['↵', 'confirm'],
                     ['esc', 'cancel'],
                   ]}
+                />
+              </Box>
+            ) : null}
+
+            {/* A link still coming when ↵ was pressed (video links spec §2):
+              its card, then Downloading in real bytes; the mode's first
+              step follows by itself once it is in. */}
+            {step === 'link-wait' && linking ? (
+              <Box flexDirection="column" flexGrow={1}>
+                <Box marginBottom={1} marginLeft={HOME_MARGIN}>
+                  <CardFrame
+                    label={linkCard(linking).tag}
+                    name={linkCard(linking).name}
+                    facts={linkCard(linking).facts}
+                    width={width - 2 * HOME_MARGIN}
+                  />
+                </Box>
+                <Working
+                  mode={mode}
+                  label="Downloading"
+                  startedAt={linkWaitAt.current}
+                  progress={fetchedProgress(linking)}
+                  stoppable
+                  width={width}
                 />
               </Box>
             ) : null}
@@ -6514,9 +6915,14 @@ export function App({
                           lookingUp && motionEnabled(palette.name) ? lookTick : undefined,
                         )
                       : undefined
-                    : staged
-                      ? stagedView(stage, freshRows, mode)
-                      : undefined
+                    : linking
+                      ? linkView(
+                          linking,
+                          lookingUp && motionEnabled(palette.name) ? lookTick : undefined,
+                        )
+                      : staged
+                        ? stagedView(stage, freshRows, mode)
+                        : undefined
                 }
                 under={underField(stage, mode)}
                 note={
@@ -6571,9 +6977,11 @@ export function App({
                             ? transcribing
                               ? { count: 1, verb: transcribeVerb(transcribing) }
                               : undefined
-                            : staged
-                              ? { count: stage.sources.length, verb: stagedVerb(stage, mode) }
-                              : undefined,
+                            : linking
+                              ? { count: 1, verb: linkVerb(linking, mode) }
+                              : staged
+                                ? { count: stage.sources.length, verb: stagedVerb(stage, mode) }
+                                : undefined,
                       })
                 }
               />

@@ -132,12 +132,12 @@ export const width = (row: Row) => row.reduce((n, run) => n + stringWidth(run.te
 /** What the drop surface lists under its heading ("Drop a file here"), by mode. */
 export const MODE_KINDS: Record<ShellMode, string> = {
   // Kinds, not formats (mockups/kinds-2026-10.html): holding ? names the formats.
-  convert: 'Images · Video · Audio · Documents',
-  compress: 'Images · Video · Audio · PDF',
+  convert: 'Images · Video · Audio · Documents · Links',
+  compress: 'Images · Video · Audio · PDF · Links',
   pdf: 'split · merge · rotate · extract · delete',
   colour: 'palette · scale',
-  edit: 'Images · Video · Audio',
-  transcribe: 'Video · Audio · Images · PDF · or a YouTube link',
+  edit: 'Images · Video · Audio · Links',
+  transcribe: 'Video · Audio · Images · PDF · or a video link',
 }
 
 /** The kinds a mode lists, each with the formats it takes: `[kind, 'JPEG · PNG · …']`. */

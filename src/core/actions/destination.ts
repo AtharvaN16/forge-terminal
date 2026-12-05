@@ -41,7 +41,7 @@ export function destinationOption(
 }
 
 /**
- * The same list from the source's folder, or with none: a YouTube link has
+ * The same list from the source's folder, or with none: a video link has
  * no folder of its own, so it gets no Same location (or subfolder) row.
  */
 export function destinationAt(
