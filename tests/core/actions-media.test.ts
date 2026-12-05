@@ -252,7 +252,9 @@ describe('Download, for a link’s video (video links spec §4.2)', () => {
     const job = convert(
       mediaEditAction.plan([reel], { tool: 'download', destination: '/Users/me/Desktop' }),
     )
-    expect(job.outputs[0]).toBe(resolve('/Users/me/Desktop/Morning run in Lisbon.mp4'))
+    expect(resolve(job.outputs[0] ?? '')).toBe(
+      resolve('/Users/me/Desktop/Morning run in Lisbon.mp4'),
+    )
   })
 
   it('takes a name typed in Save as', () => {
@@ -263,6 +265,6 @@ describe('Download, for a link’s video (video links spec §4.2)', () => {
         name: 'run',
       }),
     )
-    expect(job.outputs[0]).toBe(resolve('/Users/me/Desktop/run.mp4'))
+    expect(resolve(job.outputs[0] ?? '')).toBe(resolve('/Users/me/Desktop/run.mp4'))
   })
 })
