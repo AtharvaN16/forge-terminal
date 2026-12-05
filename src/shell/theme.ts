@@ -2,7 +2,7 @@
  * Forge's version, everywhere it is shown: the shell, --version and --json.
  * Must match package.json (tests/cli/args.test.ts).
  */
-export const VERSION = '0.6.0'
+export const VERSION = '0.7.0'
 
 /**
  * Symbols are paired with words at every call site so meaning survives a

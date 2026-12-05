@@ -1,27 +1,23 @@
 {
   "name": "forge-terminal",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A terminal-native file converter for macOS, Windows and Linux",
   "whatsNew": [
     {
-      "title": "Pick the language",
-      "text": "Transcribe lets you choose the spoken language, so French, Japanese and 40 more come out right. Notes are written for English speech."
+      "title": "Videos from links",
+      "text": "Paste a link from YouTube, Instagram, TikTok, X and more, and it works like a dropped video: convert it, shrink it, trim it or transcribe it."
     },
     {
-      "title": "Better with PDFs",
-      "text": "Locked PDFs ask for their password first. PDFs that already hold text are read from it: much faster, and right for Hebrew, Thai and Korean."
+      "title": "Download in Edit",
+      "text": "Edit → Download saves a link's video as the site sent it, named after its title. On the command line, forge <link> does the same."
     },
     {
-      "title": "Stop means stop",
-      "text": "ctrl-c stops a conversion at once, and nothing half-made is left behind."
+      "title": "Signed-in sites",
+      "text": "Sites that want you signed in, like Instagram, can borrow your browser's sign-in. Forge asks once and remembers it for that site."
     },
     {
-      "title": "Quiet when idle",
-      "text": "Left open, Forge uses almost no power: the home animation rests after 10 seconds, or as soon as you switch to another window."
-    },
-    {
-      "title": "Fewer surprises",
-      "text": "Word files in any language become PDFs, Compress makes the size it promises, and errors say what went wrong instead of \"Conversion failed\"."
+      "title": "Smoother colours",
+      "text": "On a scale, type a new colour without #. ⇧→ starts a gradient, and the bar no longer fills up with every colour you tried."
     }
   ],
   "keywords": [
