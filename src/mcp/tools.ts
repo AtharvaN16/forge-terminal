@@ -40,7 +40,7 @@ import {
   type ScaleJson,
 } from '../core/report-data.js'
 import { DEFAULT_DETAIL } from '../core/transcribe/detail.js'
-import { readLink } from '../core/transcribe/links.js'
+import { readLink } from '../core/links.js'
 import type { NotesSkipped } from '../core/transcribe/notes-languages.js'
 import { parseSize } from '../core/units.js'
 import { VERSION } from '../shell/theme.js'

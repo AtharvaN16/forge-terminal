@@ -22,7 +22,7 @@ import {
   transcribeNeeds,
   transcribeStatus,
 } from '../engines/transcribe.js'
-import type { VideoFacts } from '../engines/youtube.js'
+import type { VideoFacts } from '../engines/video-link.js'
 import { bytesOf } from './components/EditPicker.js'
 import type { StagedFile, StagedView } from './stage.js'
 

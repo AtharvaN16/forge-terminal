@@ -16,7 +16,7 @@ import {
 import type { Finished } from '../core/finish-notice.js'
 import { sniffKind } from '../core/folder.js'
 import { looksLikeDirectory } from '../core/output-path.js'
-import { linkRefusal, readLink } from '../core/transcribe/links.js'
+import { linkRefusal, readLink } from '../core/links.js'
 import {
   clock,
   fileStem,
@@ -40,7 +40,7 @@ import {
   transcribeNeeds,
   transcribeStatus,
 } from '../engines/transcribe.js'
-import { type FetchedSound, fetchSound } from '../engines/youtube.js'
+import { type FetchedSound, fetchSound } from '../engines/video-link.js'
 import { displayName } from '../utils/display-path.js'
 import type { TranscribeIntent } from './args.js'
 

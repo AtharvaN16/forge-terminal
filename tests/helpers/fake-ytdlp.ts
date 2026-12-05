@@ -3,11 +3,23 @@ import { join } from 'node:path'
 import { makeTempDir } from './fixtures.js'
 
 export interface YtScenario {
-  facts?: { title: string; uploader: string; duration: number; is_live: boolean }
+  facts?: {
+    title: string
+    uploader: string
+    duration: number
+    is_live: boolean
+    extractor_key?: string
+    id?: string
+    filesize_approx?: number
+  }
   /** Byte progress lines, in order. */
   bytes?: [number, number][]
   /** An `ERROR:` line on stderr and exit 1, instead of the download. */
   error?: string
+  /** With `error`: only while no browser's sign-in is passed (`--cookies-from-browser`). */
+  fixedBySignIn?: boolean
+  /** Lines on stderr before the error (a cookie read that failed). */
+  stderr?: string
   /** With `error`: only until `--update` has run once. */
   fixedByUpdate?: boolean
   /** Print the facts, then wait to be killed. */
@@ -35,7 +47,8 @@ const a = process.argv.slice(2)
 if (a.includes('--version')) { console.log('2026.08.19'); process.exit(0) }
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(a) + '\\n')
 if (a.includes('--update')) { fs.writeFileSync(${JSON.stringify(updated)}, ''); console.log('Updated yt-dlp'); process.exit(0) }
-if (s.error && !(s.fixedByUpdate && fs.existsSync(${JSON.stringify(updated)}))) {
+if (s.error && !(s.fixedByUpdate && fs.existsSync(${JSON.stringify(updated)})) && !(s.fixedBySignIn && a.includes('--cookies-from-browser'))) {
+  if (s.stderr) process.stderr.write(s.stderr + '\\n')
   process.stderr.write('ERROR: [youtube] jNQXAC9IVRw: ' + s.error + '\\n'); process.exit(1)
 }
 const facts = s.facts ?? { title: 'Me at the zoo', uploader: 'jawed', duration: 19, is_live: false }
@@ -51,8 +64,9 @@ if (s.hang) {
 }
 else {
   for (const [d, t] of s.bytes ?? [[1024, 4096], [4096, 4096]]) console.log('forge-bytes ' + d + ' ' + t)
-  const out = a[a.indexOf('-o') + 1].replace('%(ext)s', 'm4a')
-  fs.writeFileSync(out, 'sound')
+  const video = a.includes('--merge-output-format')
+  const out = a[a.indexOf('-o') + 1].replace('%(ext)s', video ? 'mp4' : 'm4a')
+  fs.writeFileSync(out, video ? 'video' : 'sound')
   console.log('forge-file ' + out)
 }
 `

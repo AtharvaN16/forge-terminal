@@ -1,5 +1,6 @@
 import { dirname } from 'node:path'
 import { displayName } from '../utils/display-path.js'
+import { browserName, type SignInBrowser } from './browsers.js'
 import { FORMATS } from './formats.js'
 import type { Size } from './size.js'
 import type { FormatId, Job, SourceInfo } from './types.js'
@@ -69,6 +70,8 @@ export type ErrorCode =
   | 'no-text'
   | 'no-speech'
   | 'link-unavailable'
+  | 'link-sign-in'
+  | 'link-sign-in-blocked'
   | 'unexpected'
 
 /** Lives beside `Warning` in types.ts; re-exported so both stable vocabularies import from here (spec §3.2). */
@@ -1464,15 +1467,18 @@ export function languageUnsupported(
   })
 }
 
-/** A YouTube link Forge cannot transcribe: private, gone, a playlist, live. `detail` says which. */
+/** A link Forge cannot use or fetch: private, gone, a playlist, live. `detail` says which. */
 export function linkUnavailable(
   detail: string,
   cause?: unknown,
-  advice: { hint?: string; shellHint?: string } = {},
+  {
+    title = 'Cannot use this link',
+    ...advice
+  }: { title?: string; hint?: string; shellHint?: string } = {},
 ): ForgeError {
   return new ForgeError({
     code: 'link-unavailable',
-    title: 'Cannot transcribe this link',
+    title,
     detail,
     ...advice,
     ...(cause === undefined ? {} : { cause }),
@@ -1572,4 +1578,39 @@ export function renderError(e: ForgeError, opts: { debug?: boolean } = {}): stri
   if (e.hint && !(shown && e.hint.includes('--debug'))) lines.push('', `  ${e.hint}`)
   if (shown) lines.push('', `  ${cause}`)
   return lines
+}
+
+/**
+ * The site wants a signed-in browser (spec 2026-12-04-video-links-design
+ * §5): Instagram, mostly. `tried`: the browser whose sign-in was already
+ * used, and the site still asked.
+ */
+export function linkSignIn(site: string, tried?: SignInBrowser): ForgeError {
+  return new ForgeError({
+    code: 'link-sign-in',
+    title: 'Cannot get this video',
+    detail: tried ? `${site} still wants you signed in.` : `${site} wants you signed in.`,
+    hint: tried
+      ? `Sign in to ${site} in ${browserName(tried)}, then try again.`
+      : "Pass --cookies-from-browser chrome (or safari, firefox, brave, edge) to use that browser's sign-in.",
+    ...(tried
+      ? { shellHint: `Sign in to ${site} in ${browserName(tried)}, then paste the link again.` }
+      : {}),
+  })
+}
+
+/** The browser's sign-in could not be read: Safari's needs Full Disk Access for the terminal. */
+export function linkSignInBlocked(browser: SignInBrowser): ForgeError {
+  return new ForgeError({
+    code: 'link-sign-in-blocked',
+    title: `Cannot use ${browserName(browser)}’s sign-in`,
+    detail:
+      browser === 'safari'
+        ? 'Your terminal needs Full Disk Access.'
+        : `${browserName(browser)}’s sign-in could not be read.`,
+    hint:
+      browser === 'safari'
+        ? 'Allow your terminal in System Settings → Privacy & Security → Full Disk Access.'
+        : `Quit ${browserName(browser)} and try again, or pass another browser.`,
+  })
 }

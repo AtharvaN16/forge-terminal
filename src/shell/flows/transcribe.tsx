@@ -54,7 +54,7 @@ import {
   runTranscribe,
   transcribeStatus,
 } from '../../engines/transcribe.js'
-import type { FetchedSound } from '../../engines/youtube.js'
+import type { FetchedSound } from '../../engines/video-link.js'
 import { displayName, displayPath } from '../../utils/display-path.js'
 import type { Pasteboard } from '../../utils/pasteboard.js'
 import type { Trail } from '../bar-art.js'

@@ -382,24 +382,20 @@ describe.skipIf(process.platform === 'win32')('forge transcribe <link>', () => {
       intent('https://www.youtube.com/playlist?list=PL590L5WQmH8fJ54F369BLDSqIwcs-TCfs'),
     )
     expect(r.code).toBe(1)
-    expect(r.err.slice(0, 3)).toEqual([
-      '✕ Cannot transcribe this link',
-      '',
-      '  This is a playlist.',
-    ])
+    expect(r.err.slice(0, 3)).toEqual(['✕ Cannot use this link', '', '  This is a playlist.'])
   })
 
-  it('refuses a link that is not a YouTube video, not looking for it as a file (05 #15)', async () => {
+  it('refuses a link that names no video, not looking for it as a file (05 #15)', async () => {
     await setUp()
-    for (const link of ['https://youtube.com/watch', 'https://example.com/video.mp4']) {
+    for (const link of ['https://youtube.com/watch', 'https://www.youtube.com/@RSAorg']) {
       const r = await run(intent(link))
       expect(r.code).toBe(1)
       expect(r.err.slice(0, 5)).toEqual([
-        '✕ Cannot transcribe this link',
+        '✕ Cannot use this link',
         '',
-        '  This is not a YouTube video.',
+        '  This link names no video.',
         '',
-        '  Pass a media file or a YouTube link.',
+        "  Pass a video's link.",
       ])
     }
   })
