@@ -55,6 +55,11 @@ export type Screen =
       tweak?: Tweak
       /** The chosen cell on the Palette tab's grid (§13): row, then step. */
       cell: { row: number; col: number }
+      /**
+       * Typed in the field: a fresh start, so the trail begins here, not with
+       * every colour tried before it (2026-12-04). esc still walks back.
+       */
+      typed?: true
     }
   /**
    * A gradient (colour spec §12.3, §13): through two colours or more, in
@@ -434,7 +439,9 @@ function focusWith(s: ColourState, text: string): ColourState {
 }
 
 function scaleFrom(s: ColourState, ref: Rgb, from: string | undefined): ColourState {
-  const screen = scaleScreen(s, ref, from)
+  // No `from`: typed in the field, a fresh start for the trail.
+  const screen: Screen =
+    from === undefined ? { ...scaleScreen(s, ref, from), typed: true } : scaleScreen(s, ref, from)
   // A new colour on a gradient is a scale again, in the gradient's place.
   const kind = top(s).kind
   const next = kind === 'scale-empty' || kind === 'mix' ? replaceTop(s, screen) : push(s, screen)
@@ -923,6 +930,15 @@ function onKey(s: ColourState, input: string, key: KeyLike, ctx: Ctx): Out {
 
   // What starts typing: # anywhere; a path's first character, or a drop, on the palette.
   if (input === '#') return same(focusWith(s, '#'))
+  // On a scale or a gradient, a colour typed without its #: a digit, or a
+  // letter none of the screen's keys use (2026-12-04).
+  if (
+    (screen.kind === 'scale' || screen.kind === 'mix') &&
+    /^[0-9a-z]$/i.test(input) &&
+    !SCREEN_KEYS.has(input.toLowerCase())
+  ) {
+    return same(focusWith(s, input))
+  }
   if (onPalette(screen) && (input === '/' || input === '~')) return same(focusWith(s, input))
   if (input.length > 1) {
     const text = input.trim()
@@ -1026,7 +1042,13 @@ export function reduce(s: ColourState, action: Action, ctx: Ctx): Out {
   }
 }
 
-/** The header bar's trail: each screen before this one, then this one. */
+/** The letters a scale, a gradient or Palette use as keys: never the start of a typed colour. */
+const SCREEN_KEYS = new Set(['c', 'm', 'r', 's', 't'])
+
+/**
+ * The header bar's trail: each screen before this one, then this one —
+ * from the last colour typed in the field, which starts it again.
+ */
 export function trailOf(s: ColourState, ctx: Ctx): Trail {
   const name = (screen: Screen): string => {
     if (screen.kind === 'palette' && screen.level.length > 0) {
@@ -1037,8 +1059,9 @@ export function trailOf(s: ColourState, ctx: Ctx): Trail {
     if (screen.kind === 'mix') return 'Gradient'
     return 'Scale'
   }
+  const start = s.history.findLastIndex((h) => h.kind === 'scale' && h.typed === true)
   const answers = s.history
-    .slice(0, -1)
+    .slice(Math.max(0, start), -1)
     .map((screen) => (screen.kind === 'scale' ? toHex(screen.ref) : name(screen)))
   return { answers, current: name(top(s)) }
 }

@@ -576,9 +576,14 @@ export function copiedMessage(
 /**
  * The field's far end at rest (2026-10-24): `#` starts a new colour, said in
  * plain text — the key bright, the words quiet — as the key row's foot is.
+ * On a colour's scale, ⇧→ gradient before it (2026-12-04).
  */
-export function newColourHint(p: Palette): Row {
-  return [ink('#', p.fg), ink(' new colour', p.border)]
+export function newColourHint(p: Palette, gradient = false): Row {
+  return [
+    ...(gradient ? [ink('⇧→', p.fg), ink(' gradient', p.border), { text: '   ' }] : []),
+    ink('#', p.fg),
+    ink(' new colour', p.border),
+  ]
 }
 
 /** More's key: `m` in the mode's colour on a grey cap; without fills, bracketed. */

@@ -63,6 +63,11 @@ describe('the tab row and the lines under the view', () => {
     expect(text(row)).toBe('# new colour')
     expect(row[0]).toMatchObject({ text: '#', fg: P.fg })
   })
+  it('on a colour’s scale, ⇧→ gradient before it: the keys bright, the words quiet', () => {
+    const row = newColourHint(P, true)
+    expect(text(row)).toBe('⇧→ gradient   # new colour')
+    expect(row[0]).toMatchObject({ text: '⇧→', fg: P.fg })
+  })
 })
 
 describe('what a copy says, on the key row', () => {

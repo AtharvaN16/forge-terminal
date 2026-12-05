@@ -163,7 +163,13 @@ describe('Palette, Scale’s fourth tab since 2026-10-24 (§12.6, §13)', () => 
   it('opens empty with the box ready; a colour lands the cursor on its own cell', () => {
     expect(initial('system')).toMatchObject({ tab: 'palette', history: [{ kind: 'scale-empty' }] })
     const s = onPalette()
-    expect(top(s)).toEqual({ kind: 'scale', ref: RED, sel: 5, cell: { row: 0, col: 5 } })
+    expect(top(s)).toEqual({
+      kind: 'scale',
+      ref: RED,
+      sel: 5,
+      cell: { row: 0, col: 5 },
+      typed: true,
+    })
     expect(trailOf(s, ctx())).toEqual({ answers: [], current: 'Scale' })
   })
 
@@ -244,5 +250,33 @@ describe('Palette, Scale’s fourth tab since 2026-10-24 (§12.6, §13)', () => 
   it('a wrong colour on Palette is marked, as on Scale', () => {
     const { state } = run(initial('system'), text('not a colour'), SUBMIT)
     expect(state).toMatchObject({ wrong: true, history: [{ kind: 'scale-empty' }] })
+  })
+})
+
+describe('a new colour typed on a scale (2026-12-04)', () => {
+  it('starts the trail again: the bar says Scale, not every colour tried; esc still walks back', () => {
+    const { state } = run(onScale(), key('#'), text('#F26E69'), key('#'), text('#00FF00'))
+    expect(top(state)).toMatchObject({ kind: 'scale', ref: { r: 0, g: 0xff, b: 0 } })
+    expect(trailOf(state, ctx())).toEqual({ answers: [], current: 'Scale' })
+    expect(top(run(state, ESC).state)).toMatchObject({ kind: 'scale', ref: { r: 0xf2 } })
+  })
+
+  it('a gradient from a typed colour keeps that colour in the trail', () => {
+    const { state } = run(onScale(), key('#'), text('#F26E69'), SHIFT_RIGHT, key('#6579FD'))
+    const s = run(state, ENTER, TAB).state
+    expect(trailOf(s, ctx())).toEqual({ answers: ['#F26E69'], current: 'Gradient' })
+  })
+
+  it('takes a colour typed without # first: a digit, or a letter the scale has no key for', () => {
+    let { state } = run(onScale(), key('3'))
+    expect(state.field).toMatchObject({ text: '3', focus: true })
+    ;({ state } = run(state, text('3b82f6')))
+    expect(top(state)).toMatchObject({ kind: 'scale', ref: { r: 0x3b, g: 0x82, b: 0xf6 } })
+    expect(run(onScale(), key('a')).state.field).toMatchObject({ text: 'a', focus: true })
+  })
+
+  it('keeps the scale’s own keys: c copies all, m opens More', () => {
+    expect(run(onScale(), key('c')).effects).toContainEqual({ type: 'copy-all' })
+    expect(run(onScale(), key('m')).state.field.focus).toBe(false)
   })
 })

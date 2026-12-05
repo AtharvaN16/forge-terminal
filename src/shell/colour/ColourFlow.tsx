@@ -592,7 +592,7 @@ function restingField(p: ReturnType<typeof useTheme>, screen: Screen, width: num
       swatch: true,
       ...(screen.from ? { detail: screen.from } : {}),
     })
-    return withNewColour(p, value, width)
+    return withNewColour(p, value, width, true)
   }
   if (screen.kind === 'mix') {
     const stops: Row = screen.stops.flatMap((c, i) => [
@@ -608,10 +608,18 @@ function restingField(p: ReturnType<typeof useTheme>, screen: Screen, width: num
  * `row` with "# new colour" at the field's far end (2026-10-24), ending where
  * every field's hint ends, where it fits.
  */
-function withNewColour(p: ReturnType<typeof useTheme>, row: Row, width: number): Row {
-  const hint = newColourHint(p)
-  const gap = width - 9 - widthOf(row) - widthOf(hint)
-  return gap >= 2 ? [...row, blank(gap), ...hint] : row
+function withNewColour(
+  p: ReturnType<typeof useTheme>,
+  row: Row,
+  width: number,
+  gradient = false,
+): Row {
+  // ⇧→ gradient goes first where there is no room for both.
+  for (const hint of gradient ? [newColourHint(p, true), newColourHint(p)] : [newColourHint(p)]) {
+    const gap = width - 9 - widthOf(row) - widthOf(hint)
+    if (gap >= 2) return [...row, blank(gap), ...hint]
+  }
+  return row
 }
 
 /**
