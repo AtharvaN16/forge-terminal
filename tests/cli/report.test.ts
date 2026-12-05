@@ -209,3 +209,28 @@ describe('reportFormats', () => {
     }
   })
 })
+
+describe('reportSingle, for a link’s download', () => {
+  it('says where it went and its size, with no arrow or change', () => {
+    const source = {
+      kind: 'media',
+      path: '/tmp/forge-link-a/Run.mp4',
+      format: 'mp4',
+      bytes: 744_000,
+    } as const
+    const job: Job = {
+      op: 'convert',
+      sources: [source],
+      outputs: [join(process.cwd(), 'Run.mp4')],
+      target: 'mp4',
+      options,
+    }
+    const lines = reportSingle({
+      results: [{ job, outputBytes: 744_000, warnings: [] }],
+      failures: [],
+      inputBytes: 744_000,
+      outputBytes: 744_000,
+    } as never)
+    expect(lines).toEqual(['✓ Run.mp4', '  744 KB'])
+  })
+})

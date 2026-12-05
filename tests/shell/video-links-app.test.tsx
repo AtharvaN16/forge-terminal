@@ -92,6 +92,9 @@ describe.skipIf(!ffmpegHere || process.platform === 'win32')('video links on hom
     app.stdin.write(ENTER)
     await until('done', () => frame().includes('↵ Home'), 40_000)
     expect(existsSync(join(dir, 'Morning run in Lisbon.mp4'))).toBe(true)
+    // Saved as it came: only its size, no change to compare.
+    expect(frame()).not.toContain('same size')
+    expect(frame()).not.toMatch(/now .* was /)
     app.unmount()
   }, 90_000)
 

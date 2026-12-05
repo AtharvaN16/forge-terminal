@@ -5,6 +5,7 @@ import {
   hasPicture,
   hasSound,
   mediaFacts,
+  savedAsIs,
   sizeUnitsFor,
 } from '../../src/core/media.js'
 import type { MediaInfo } from '../../src/core/types.js'
@@ -106,5 +107,31 @@ describe('where extracted sound goes', () => {
     ['pcm_s16le', 'm4a'],
   ] as const)('%s becomes %s', (codec, target) => {
     expect(extractTarget(codec)).toBe(target)
+  })
+})
+
+describe('savedAsIs', () => {
+  const clip = { kind: 'media', path: '/t/a.mp4', format: 'mp4', bytes: 1 } as const
+  const job = (over: object = {}) =>
+    ({
+      op: 'convert',
+      sources: [clip],
+      outputs: ['/o/a.mp4'],
+      target: 'mp4',
+      options: { background: '#ffffff', keepMetadata: false },
+      ...over,
+    }) as never
+
+  it('is a video written to its own format with nothing done to it', () => {
+    expect(savedAsIs(job())).toBe(true)
+  })
+
+  it('is not when anything was done, or the format changed', () => {
+    expect(savedAsIs(job({ target: 'webm' }))).toBe(false)
+    expect(
+      savedAsIs(
+        job({ options: { background: '#ffffff', keepMetadata: false, media: { mute: true } } }),
+      ),
+    ).toBe(false)
   })
 })

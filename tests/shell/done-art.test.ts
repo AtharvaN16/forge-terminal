@@ -462,3 +462,18 @@ describe('the Done bar drawing itself once (M5a)', () => {
     expect(at(gif, 1, 1)).toEqual(doneBody({ palette: P, facts: gif, width: 80 }))
   })
 })
+
+describe('doneBody, for a video saved as it came (a link’s download)', () => {
+  const saved: DoneFacts = {
+    mode: 'edit',
+    before: { format: 'MP4', name: 'Run.mp4', bytes: 39_700_000 },
+    after: { format: 'MP4', name: 'Run.mp4', bytes: 39_700_000 },
+    saved: true,
+  }
+
+  it('says no change on the strip, and only the size under the bar', () => {
+    const rows = doneBody({ palette: P, facts: saved, width: 80 })
+    expect(text(rows[ROW.strip])).not.toContain('same size')
+    expect(text(rows[ROW.sizes]).trim()).toBe('39.7 MB')
+  })
+})

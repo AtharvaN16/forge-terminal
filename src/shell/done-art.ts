@@ -34,6 +34,8 @@ export interface DoneFacts {
   before: { format: string; name: string; bytes: number }
   /** The written file: its format's label, its name and its measured size. */
   after: { format: string; name: string; bytes: number }
+  /** Saved as it came (a link's download): no change to say, only its size. */
+  saved?: boolean
 }
 
 /**
@@ -282,7 +284,7 @@ export function doneBody({
   const first = lines[0] as Run[]
   // A narrow strip keeps the formats first: the change shortens, then goes.
   // A chain keeps the change whole and sends it down beside now instead.
-  const labels = changeLabels(before.bytes, after.bytes)
+  const labels = facts.saved ? [] : changeLabels(before.bytes, after.bytes)
   const fits = (l: string) => lines.length === 1 && block - width(first) - (stringWidth(l) + 2) >= 1
   const label = links
     ? labels[0] !== undefined && fits(labels[0])
@@ -342,13 +344,16 @@ export function doneBody({
     word: { text: 'was', fg: palette.border },
     size: { text: formatBytes(before.bytes), fg: palette.fg, bold: true },
   }
-  const [left, right] = bars.grew ? [was, now] : [now, was]
-  const pair = (s: { word: Run; size: Run; change?: Run }): Run[] => [
-    s.word,
-    { text: ' ' },
-    s.size,
-    ...(s.change ? [s.change] : []),
-  ]
+  // Saved as it came: one size, no words — nothing changed to compare.
+  const [left, right] = facts.saved
+    ? [{ word: { text: '' }, size: { ...now.size, fg: palette.fg } }, undefined]
+    : bars.grew
+      ? [was, now]
+      : [now, was]
+  const pair = (s: { word: Run; size: Run; change?: Run } | undefined): Run[] =>
+    s === undefined
+      ? []
+      : [...(s.word.text ? [s.word, { text: ' ' }] : []), s.size, ...(s.change ? [s.change] : [])]
   const ends = (a: Run[], b: Run[]): Row => [
     blank(M),
     ...a,

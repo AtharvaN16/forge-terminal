@@ -1,7 +1,7 @@
 import { mediaFloor } from '../engines/media-size.js'
 import { FORMATS } from './formats.js'
 import { clockOf } from './timecode.js'
-import type { FormatId, MediaInfo, SourceInfo } from './types.js'
+import type { FormatId, Job, MediaInfo, SourceInfo } from './types.js'
 import { formatBytes } from './units.js'
 
 /** Whether a source is a video or sound file. */
@@ -87,4 +87,24 @@ export function soundBytes(source: MediaInfo, target: FormatId): number | undefi
     return Math.round(f.audio.sampleRate * f.audio.channels * 2 * f.duration)
   }
   return undefined
+}
+
+/**
+ * A video or sound file written to its own format with nothing done to it:
+ * both streams copied — a link's download, saved (video links spec §4.2).
+ * Done and the CLI say only where it went and its size.
+ */
+export function savedAsIs(job: Job): boolean {
+  if (job.op !== 'convert') return false
+  const [source] = job.sources
+  const o = job.options
+  return (
+    source?.kind === 'media' &&
+    job.target === source.format &&
+    o.media === undefined &&
+    o.resize === undefined &&
+    o.crop === undefined &&
+    o.rotate === undefined &&
+    o.quality === undefined
+  )
 }

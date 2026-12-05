@@ -1,6 +1,7 @@
 import { dirname } from 'node:path'
 import { Box } from 'ink'
 import { FORMATS } from '../../core/formats.js'
+import { savedAsIs } from '../../core/media.js'
 import type { Result } from '../../core/types.js'
 import { displayName, displayPath } from '../../utils/display-path.js'
 import type { Trail } from '../bar-art.js'
@@ -59,6 +60,7 @@ export function doneFacts(result: Result, mode: ShellMode): DoneFacts {
       name: displayName(output),
       bytes: outputBytes,
     },
+    ...(savedAsIs(job) ? { saved: true } : {}),
   }
 }
 

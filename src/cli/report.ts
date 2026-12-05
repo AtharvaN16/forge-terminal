@@ -2,6 +2,7 @@ import { dirname } from 'node:path'
 import { formatMatrix, readableFormats, writableFormats } from '../core/capabilities.js'
 import { renderError } from '../core/errors.js'
 import { FORMATS } from '../core/formats.js'
+import { savedAsIs } from '../core/media.js'
 import type { ProbeReport } from '../core/probe-report.js'
 import type { InputFailure } from '../core/resolve.js'
 import type { RunSummary } from '../core/run.js'
@@ -61,6 +62,16 @@ export function reportSingle(summary: RunSummary, where: Where = {}): string[] {
       `✓ ${displayName(source.path)} → ${outputs.length} files${inFolder(outputs[0], where)}`,
       `  ${outputs.map((o) => displayName(o)).join(', ')}`,
       `  ${formatBytes(source.bytes)} → ${formatBytes(result.outputBytes)} total`,
+    ]
+    for (const warning of result.warnings) lines.push('', `⚠ ${warning.message}`)
+    return lines
+  }
+
+  // A link's download, saved as it came: where it went and its size, nothing else.
+  if (savedAsIs(result.job)) {
+    const lines = [
+      `✓ ${displayPath(outputs[0], placesFor(where))}`,
+      `  ${formatBytes(result.outputBytes)}`,
     ]
     for (const warning of result.warnings) lines.push('', `⚠ ${warning.message}`)
     return lines
