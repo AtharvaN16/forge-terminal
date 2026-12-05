@@ -154,6 +154,18 @@ describe.skipIf(!ffmpegHere || process.platform === 'win32')('video links on hom
     app.unmount()
   }, 60_000)
 
+  it('a file dropped after takes the link’s place: never a batch with a temp folder', async () => {
+    const { app, frame, until, paste } = await start('1')
+    await paste(LINK)
+    await until('staged', () => frame().includes('natgeo · 0:02 · 320×240'))
+    const other = await makeClip({ seconds: 1 })
+    await paste(other)
+    await until('replaced', () => frame().includes('clip.mov'))
+    expect(frame()).not.toContain('Instagram')
+    expect(frame()).not.toContain('MIXED')
+    app.unmount()
+  }, 60_000)
+
   it('pdf: a link is refused, saying where it goes', async () => {
     const { app, frame, until, paste } = await start('3')
     await paste(LINK)

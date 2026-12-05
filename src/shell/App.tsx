@@ -3494,11 +3494,14 @@ export function App({
     setValues({})
     const { folder } = drop
     // A folder onto an empty home stays a folder; onto anything staged it adds its files.
-    setStage((s) =>
-      folder && s.sources.length === 0
+    // A link's video is never part of a batch: its folder is a temp one, deleted
+    // once it goes, so a drop takes its place.
+    setStage((held) => {
+      const s = held.link ? emptyStage() : held
+      return folder && s.sources.length === 0
         ? folderStage(folder)
-        : addToStage(s, drop.sources, drop.failures),
-    )
+        : addToStage(s, drop.sources, drop.failures)
+    })
     setFresh({ count: added, at: Date.now() })
   }, [])
 
