@@ -1,23 +1,27 @@
 {
   "name": "forge-terminal",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "A terminal-native file converter for macOS, Windows and Linux",
   "whatsNew": [
     {
-      "title": "Videos from links",
-      "text": "Paste a link from YouTube, Instagram, TikTok, X and more, and it works like a dropped video: convert it, shrink it, trim it or transcribe it."
+      "title": "Locked PDFs",
+      "text": "On a Mac, rotate, merge, split, extract, delete and compress a password-protected PDF. Forge asks for the password, and the new file keeps the same lock."
     },
     {
-      "title": "Download in Edit",
-      "text": "Edit → Download saves a link's video as the site sent it, named after its title. On the command line, forge <link> does the same."
+      "title": "Cleaner video",
+      "text": "Old AVI videos now convert to MP4 cleanly, with no blocky artifacts."
     },
     {
-      "title": "Signed-in sites",
-      "text": "Sites that want you signed in, like Instagram, can borrow your browser's sign-in. Forge asks once and remembers it for that site."
+      "title": "Truer colours",
+      "text": "CMYK photos convert with the colours macOS shows. PNGs come out smaller, and PDFs made on a Mac now compress."
     },
     {
-      "title": "Smoother colours",
-      "text": "On a scale, type a new colour without #. ⇧→ starts a gradient, and the bar no longer fills up with every colour you tried."
+      "title": "Rotate anything",
+      "text": "forge photo.jpg --rotate 90 turns pictures, videos and PDFs from the command line."
+    },
+    {
+      "title": "Many fixes",
+      "text": "Every mode was tested end to end. Watch converts a file you save over, and a video that loses its transparency now says so."
     }
   ],
   "keywords": [
