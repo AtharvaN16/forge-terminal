@@ -85,6 +85,10 @@ export interface CompressIntent {
   recursive: boolean
   concurrency?: number
   debug: boolean
+  /** A locked PDF's password from stdin (`--password-stdin`), for a Mac to change it. */
+  passwordStdin?: boolean
+  /** A locked PDF's password, supplied directly. Only the MCP server sets this. */
+  password?: string
 }
 
 /**
@@ -111,6 +115,10 @@ export interface PageOpIntent {
   /** Overrides write-safety's refusal to replace an existing file or an input. */
   force: boolean
   debug: boolean
+  /** A locked PDF's password from stdin (`--password-stdin`), for a Mac to change it. */
+  passwordStdin?: boolean
+  /** A locked PDF's password, supplied directly. Only the MCP server sets this. */
+  password?: string
 }
 
 /**
@@ -197,6 +205,10 @@ export interface EditIntent {
   recursive: boolean
   concurrency?: number
   debug: boolean
+  /** A locked PDF's password from stdin (`--password-stdin`), for a Mac to change it. */
+  passwordStdin?: boolean
+  /** A locked PDF's password, supplied directly. Only the MCP server sets this. */
+  password?: string
 }
 
 /** `forge probe <files...>`: what each file is and what Forge can do with it (spec §3.3). */
@@ -1296,6 +1308,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       recursive: Boolean(opts.recursive),
       debug: Boolean(opts.debug),
     }
+    if (opts.passwordStdin) intent.passwordStdin = true
     if (crop !== undefined) intent.crop = crop
     if (resize !== undefined) intent.resize = resize
     if (rotate !== undefined) intent.rotate = rotate
@@ -1388,6 +1401,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       force: Boolean(opts.force),
       debug: Boolean(opts.debug),
     }
+    if (opts.passwordStdin) pageOp.passwordStdin = true
 
     if (action === 'rotate') pageOp.rotate = parseTurn(opts.rotate)
 
@@ -1459,6 +1473,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       recursive: Boolean(opts.recursive),
       debug: Boolean(opts.debug),
     }
+    if (opts.passwordStdin) compress.passwordStdin = true
     if (opts.quality !== undefined) compress.quality = parseQuality(String(opts.quality))
     if (opts.maxSize !== undefined) compress.maxBytes = parseMaxSize(opts.maxSize)
     if (signIn) compress.signIn = signIn

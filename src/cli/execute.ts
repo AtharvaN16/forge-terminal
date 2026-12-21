@@ -51,6 +51,7 @@ import type {
   MediaOptions,
   SourceInfo,
 } from '../core/types.js'
+import { editsLockedPdfs, type LockNeeds, needsPasswordFor } from '../engines/pdf-lock.js'
 import { unlocks } from '../engines/pdfium.js'
 import type { ReadEvent, TranscribeEvent } from '../engines/transcribe.js'
 import { VERSION } from '../shell/theme.js'
@@ -258,6 +259,29 @@ function passwordOnce(stdin: boolean, interactive: boolean): () => Promise<strin
   }
 }
 
+const PAGE_OPS: ReadonlySet<Job['op']> = new Set(['merge', 'split', 'extract', 'delete', 'rotate'])
+
+/**
+ * The password for the locked PDFs a page operation or Compress changes, on a
+ * Mac (engines/pdf-lock.ts). Asked once, and only when a locked file needs it:
+ * to open at all, or because its lock forbids this change (then the owner's
+ * password). Off a Mac nothing is asked: the engine refuses with the way that
+ * works there.
+ */
+async function lockedPassword(
+  sources: readonly SourceInfo[],
+  intent: { password?: string; passwordStdin?: boolean },
+  opts: ExecuteOptions,
+  needs: LockNeeds,
+): Promise<string | undefined> {
+  if (intent.password !== undefined) return intent.password
+  const locked = sources.filter((s) => s.kind === 'document' && s.encrypted)
+  if (locked.length === 0 || !editsLockedPdfs()) return undefined
+  const ask = passwordOnce(intent.passwordStdin ?? false, opts.interactive ?? true)
+  for (const s of locked) if (await needsPasswordFor(s.path, needs)) return ask()
+  return undefined
+}
+
 /**
  * Builds one rasterisation job for one encrypted-or-not document source:
  * prompts for a password only when the source is actually encrypted
@@ -303,8 +327,9 @@ async function buildRasterJob(
   sourceRoot?: string,
 ): Promise<{ job: Job } | { failure: { path: string; error: ForgeError } }> {
   let password: string | undefined
-  if (source.encrypted) {
-    // Never for an unencrypted file — asking would be a prompt nobody
+  if (source.encrypted && !(await unlocks(source.path, ''))) {
+    // Never for an unencrypted file, nor for a locked one that opens without
+    // a password (it only limits changes) — asking would be a prompt nobody
     // expected and, worse, a password nothing is actually locked with.
     password = intent.password ?? (await askPassword())
     // No --password-stdin and no terminal to ask on. Refuse now rather than
@@ -465,6 +490,13 @@ async function runPageOp(intent: PageOpIntent, opts: ExecuteOptions): Promise<Ru
     return nothingRan('pageop', [...resolved.failures, { path: first, error: e }])
   }
 
+  const password = await lockedPassword(resolved.sources, intent, opts, 'assembly')
+  if (password !== undefined) {
+    for (const job of planned) {
+      if (PAGE_OPS.has(job.op)) (job as { password?: string }).password = password
+    }
+  }
+
   // `action.plan()` bypasses `buildPlan` — its one-source-one-target shape
   // does not fit merge's several sources or split's several outputs — but
   // `runPlan` is arity-agnostic, so the write-safety rules arrive for free
@@ -583,6 +615,24 @@ async function runCompress(intent: CompressIntent, opts: ExecuteOptions): Promis
     // engine default and produced the same bytes whatever was passed.
     if (intent.dpi !== undefined) planned.options.dpi = intent.dpi
     jobs.push(planned)
+  }
+
+  const password = await lockedPassword(
+    jobs.flatMap((j) => j.sources),
+    intent,
+    opts,
+    'changes',
+  )
+  for (const job of jobs) {
+    const [source] = job.sources
+    if (
+      job.op === 'convert' &&
+      password !== undefined &&
+      source?.kind === 'document' &&
+      source.encrypted
+    ) {
+      job.options.password = password
+    }
   }
 
   const batch = jobs.length > 1
@@ -796,6 +846,8 @@ async function runEdit(intent: EditIntent, opts: ExecuteOptions): Promise<RunRep
         rotate: intent.rotate,
         force: intent.force,
         debug: intent.debug,
+        ...(intent.passwordStdin ? { passwordStdin: true } : {}),
+        ...(intent.password === undefined ? {} : { password: intent.password }),
       },
       opts,
     )

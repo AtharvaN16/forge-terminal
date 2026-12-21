@@ -261,17 +261,35 @@ export type Job =
       target: FormatId
       options: ConvertOptions
     }
-  | { op: 'merge'; sources: SourceInfo[]; outputs: [string] }
-  | { op: 'split'; sources: [DocumentInfo]; outputs: string[]; cuts: number[] }
+  /**
+   * The five page operations. `password` is for a locked PDF among the
+   * sources (Mac only: engines/pdf-lock.ts), with the same rules as
+   * `ConvertOptions.password`: never logged, returned or put in an error.
+   */
+  | { op: 'merge'; sources: SourceInfo[]; outputs: [string]; password?: string }
+  | { op: 'split'; sources: [DocumentInfo]; outputs: string[]; cuts: number[]; password?: string }
   | {
       op: 'extract'
       sources: [DocumentInfo]
       outputs: string[]
       pages: number[]
       separate: boolean
+      password?: string
     }
-  | { op: 'delete'; sources: [DocumentInfo]; outputs: [string]; pages: number[] }
-  | { op: 'rotate'; sources: [DocumentInfo]; outputs: [string]; turns: 1 | 2 | 3 }
+  | {
+      op: 'delete'
+      sources: [DocumentInfo]
+      outputs: [string]
+      pages: number[]
+      password?: string
+    }
+  | {
+      op: 'rotate'
+      sources: [DocumentInfo]
+      outputs: [string]
+      turns: 1 | 2 | 3
+      password?: string
+    }
   /**
    * The two extension jobs (spec §5). Both take one image and write one file
    * in `target`; the extension itself only ever sees and writes PNG.

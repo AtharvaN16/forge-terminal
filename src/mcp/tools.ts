@@ -277,6 +277,7 @@ export async function compressTool(args: CompressArgs): Promise<CallToolResult> 
     recursive: false,
     debug: false,
   }
+  if (args.password !== undefined) intent.password = args.password
   if (args.quality !== undefined) intent.quality = args.quality
   if (args.maxSize !== undefined) {
     const maxBytes = parseSize(args.maxSize)
@@ -364,6 +365,7 @@ export async function pdfTool(args: PdfArgs): Promise<CallToolResult> {
     force: args.overwrite ?? false,
     debug: false,
   }
+  if (args.password !== undefined) intent.password = args.password
   if (args.op === 'extract' || args.op === 'delete') {
     if (args.pages === undefined) {
       return refuse(invalidArguments(`${args.op} needs pages, for example "3-7,12".`))

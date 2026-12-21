@@ -1,4 +1,4 @@
-import { PDFArray, PDFDocument, PDFName, PDFNumber, PDFRawStream, type PDFRef } from 'pdf-lib'
+import { PDFArray, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef } from 'pdf-lib'
 import sharp from 'sharp'
 import { quietPdfLib } from '../engines/libs.js'
 
@@ -66,7 +66,10 @@ function isJpegChain(chain: string[]): boolean {
  */
 function keepsColourUnderSharp(doc: PDFDocument, stream: PDFRawStream): boolean {
   if (stream.dict.has(PDFName.of('Decode'))) return false
-  const space = stream.dict.get(PDFName.of('ColorSpace'))
+  // Quartz (macOS's own PDFs, and every file Apple's PDFKit writes) puts the
+  // colour space in an object of its own and points at it.
+  const entry = stream.dict.get(PDFName.of('ColorSpace'))
+  const space = entry instanceof PDFRef ? doc.context.lookup(entry) : entry
   if (space instanceof PDFName) return ['/DeviceGray', '/DeviceRGB'].includes(String(space))
   if (space instanceof PDFArray && String(space.get(0)) === '/ICCBased') {
     const profile = doc.context.lookup(space.get(1))

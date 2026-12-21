@@ -17,6 +17,8 @@ import type {
   RunJson,
   ScaleJson,
 } from '../../src/core/report-data.js'
+import { editsLockedPdfs } from '../../src/engines/pdf-lock.js'
+import { unlocks } from '../../src/engines/pdfium.js'
 import { probe } from '../../src/engines/registry.js'
 import { createForgeServer, instructionsFor } from '../../src/mcp/server.js'
 import { fakeExtensions } from '../helpers/fake-extension.js'
@@ -434,6 +436,24 @@ describe('forge_convert', () => {
       expect(out.doc.failures[0]?.hint).toContain("didn't open it")
       expect(JSON.stringify(out)).not.toContain('not-the-password')
     })
+
+    it.skipIf(!editsLockedPdfs())(
+      'on a Mac, rotates it with the password and keeps it locked',
+      async () => {
+        const path = await locked()
+        const out = await call('forge_pdf', {
+          op: 'rotate',
+          paths: [path],
+          degrees: 90,
+          password: 'hunter2',
+        })
+        expect(out.isError).toBe(false)
+        const written = out.doc.results[0]?.outputs[0] as string
+        expect(await unlocks(written, '')).toBe(false)
+        expect(await unlocks(written, 'hunter2')).toBe(true)
+        expect(JSON.stringify(out)).not.toContain('hunter2')
+      },
+    )
   })
 })
 

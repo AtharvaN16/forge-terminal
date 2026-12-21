@@ -238,6 +238,10 @@ export const CompressInput = z
     maxSize: z.string().optional().describe('Compress until it fits, e.g. "500kb" or "2mb".'),
     dpi: z.number().int().min(36).max(600).optional().describe('For a PDF: image resolution.'),
     output: absolutePath.optional().describe('A folder or file to write to.'),
+    password: z
+      .string()
+      .optional()
+      .describe('Password for an encrypted PDF (on a Mac). Never echoed back.'),
     overwrite: z.boolean().optional().describe('Replace existing outputs. Default false.'),
   })
   .refine((a) => (a.quality === undefined) !== (a.maxSize === undefined), {
@@ -281,6 +285,10 @@ export const PdfInput = z.object({
     .optional()
     .describe(`rotate: degrees clockwise, one of ${ROTATE_DEGREES.join(', ')}.`),
   split: SplitSpec.optional(),
+  password: z
+    .string()
+    .optional()
+    .describe('Password for an encrypted PDF (on a Mac). Never echoed back.'),
   overwrite: z.boolean().optional().describe('Replace existing outputs. Default false.'),
 })
 

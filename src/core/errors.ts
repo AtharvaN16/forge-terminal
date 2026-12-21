@@ -20,6 +20,7 @@ export type ErrorCode =
   | 'unsupported-target'
   | 'corrupt-source'
   | 'encrypted-source'
+  | 'pdf-lock-forbids'
   | 'output-exists'
   | 'output-collision'
   | 'output-is-input'
@@ -590,7 +591,10 @@ export function corruptFormatSource(path: string, format: FormatId, cause: unkno
  * whatever pdf-lib does partway through — a generic parse failure at the
  * last step would not tell the user what is actually wrong.
  */
-export function encryptedSource(path: string, opts: { attempted?: boolean } = {}): ForgeError {
+export function encryptedSource(
+  path: string,
+  opts: { attempted?: boolean; edits?: boolean } = {},
+): ForgeError {
   const name = displayName(path)
   return new ForgeError({
     code: 'encrypted-source',
@@ -603,12 +607,31 @@ export function encryptedSource(path: string, opts: { attempted?: boolean } = {}
         // sent people round in a circle (spec §3.1). It deliberately says
         // nothing about the attempt itself (invariant 8).
         "That password didn't open it. Check it and try again."
-      : // Forge cannot decrypt-and-write a PDF — the only libraries that can
-        // are AGPL, and Forge is MIT (see the phase-4a spec's ruling on this).
-        // The shell also has no password field by design (spec §8), so this
-        // points at the one front end that reads an encrypted PDF rather than
-        // only refusing.
-        `Convert it to images instead:  forge ${name} --to jpeg --password-stdin`,
+      : opts.edits
+        ? // A Mac changes a locked PDF's pages once it has the password
+          // (engines/pdf-lock.ts); only the password is missing.
+          'Enter password with --password-stdin.'
+        : // Off a Mac Forge cannot decrypt-and-write a PDF — the only libraries
+          // that can are AGPL, and Forge is MIT (phase-4a spec, Amendments 1
+          // and 2) — so this points at what works everywhere: rendering it.
+          `Convert it to images instead:  forge ${name} --to jpeg --password-stdin`,
+  })
+}
+
+/**
+ * A locked PDF that opens, but whose lock forbids this change (its pages, or
+ * its content for Compress), and the password given is not the owner's. The
+ * owner's password lifts that: Forge does not go round the lock.
+ */
+export function lockForbids(path: string, gavePassword: boolean): ForgeError {
+  const name = displayName(path)
+  return new ForgeError({
+    code: 'pdf-lock-forbids',
+    title: 'This PDF does not allow changes',
+    detail: `${name} is locked.`,
+    short: `${name} is locked.`,
+    hint: gavePassword ? 'Password Incorrect' : 'Enter password with --password-stdin.',
+    shellHint: gavePassword ? 'Password Incorrect' : 'Enter password',
   })
 }
 

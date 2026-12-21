@@ -108,6 +108,7 @@ const result = await build({
 writeFileSync(join(outdir, 'third-party-licenses.txt'), licences(result.metafile))
 if (values.metafile) writeFileSync(join(outdir, 'meta.json'), JSON.stringify(result.metafile))
 buildTranscribeHelper()
+buildPdfLockHelper()
 copyWhisperTranscribeHelper()
 copyPdfFonts()
 
@@ -156,6 +157,49 @@ function buildTranscribeHelper() {
   } catch (e) {
     if (required) throw e
     console.log('transcribe helper skipped: needs swiftc and a macOS 26 SDK')
+  }
+}
+
+/**
+ * The locked-PDF helper (engines/pdf-lock.ts): Swift on Apple's PDFKit, which
+ * opens a password-protected PDF and locks one again. macOS 12 and later,
+ * universal. Off a Mac it is not built, and a locked PDF only converts to
+ * images there.
+ */
+function buildPdfLockHelper() {
+  const required = process.env.FORGE_REQUIRE_HELPERS === '1'
+  if (process.platform !== 'darwin') {
+    if (required) throw new Error('FORGE_REQUIRE_HELPERS: the pdf-lock helper builds only on macOS')
+    return
+  }
+  const out = join(outdir, 'helpers', 'forge-pdf-lock')
+  mkdirSync(join(outdir, 'helpers'), { recursive: true })
+  const slice = (arch) => {
+    const path = `${out}-${arch}`
+    execFileSync(
+      'xcrun',
+      [
+        'swiftc',
+        '-O',
+        '-target',
+        `${arch}-apple-macos12.0`,
+        join(ROOT, 'helpers/pdf-lock/forge-pdf-lock.swift'),
+        '-o',
+        path,
+      ],
+      { stdio: ['ignore', 'ignore', 'pipe'] },
+    )
+    return path
+  }
+  try {
+    const slices = [slice('arm64'), slice('x86_64')]
+    execFileSync('xcrun', ['lipo', '-create', ...slices, '-output', out], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    })
+    for (const path of slices) rmSync(path, { force: true })
+  } catch (e) {
+    if (required) throw e
+    console.log('pdf-lock helper skipped: needs swiftc')
   }
 }
 

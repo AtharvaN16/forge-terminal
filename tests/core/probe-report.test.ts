@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { actionsFor } from '../../src/core/actions/index.js'
 import { rasterises, targetIdsFor } from '../../src/core/capabilities.js'
 import { describeSource, probeFiles } from '../../src/core/probe-report.js'
+import { editsLockedPdfs } from '../../src/engines/pdf-lock.js'
 import { probe } from '../../src/engines/registry.js'
 import { makeDocx, makeJpeg, makePdf, makePng, makeTempDir } from '../helpers/fixtures.js'
 
@@ -66,7 +67,18 @@ describe('describeSource', () => {
     expect(report.targets.length).toBeGreaterThan(0)
     expect(report.targets).not.toContain('pdf')
     expect(report.targets).not.toContain('docx')
-    expect(report.actions).toEqual(['convert'])
+    // As off a Mac: no helper to change its pages with (engines/pdf-lock.ts).
+    const was = process.env.FORGE_PDF_LOCK_HELPER
+    process.env.FORGE_PDF_LOCK_HELPER = ''
+    try {
+      expect(describeSource(source).actions).toEqual(['convert'])
+    } finally {
+      if (was === undefined) delete process.env.FORGE_PDF_LOCK_HELPER
+      else process.env.FORGE_PDF_LOCK_HELPER = was
+    }
+    // On a Mac with the helper, its pages change too (the password is asked then).
+    if (editsLockedPdfs())
+      expect(report.actions).toEqual(expect.arrayContaining(['convert', 'rotate']))
   })
 
   it('reads the format from content, not the extension (invariant 3)', async () => {

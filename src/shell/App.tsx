@@ -67,6 +67,7 @@ import type { Output } from '../core/transcribe/output.js'
 import { pageSource } from '../core/transcribe/page-source.js'
 import type {
   Box as CropBox,
+  DocumentInfo,
   FormatId,
   ImageInfo,
   Job,
@@ -83,6 +84,7 @@ import { checkWriteSafety } from '../core/write-safety.js'
 import { findFfmpeg } from '../engines/ffmpeg.js'
 import { encodeToBuffer, type ImageMeasure } from '../engines/image.js'
 import { encodeRefusal } from '../engines/media.js'
+import { editsLockedPdfs, needsPasswordFor } from '../engines/pdf-lock.js'
 import { pdfiumEngine, unlocks } from '../engines/pdfium.js'
 import { probe } from '../engines/registry.js'
 import {
@@ -1290,18 +1292,63 @@ export function App({
   const [passwordText, setPasswordText] = useState('')
   const [passwordWrong, setPasswordWrong] = useState(false)
   const source: SourceInfo | null = stage.sources[0] ?? null
-  /** A locked PDF on the target step that has not yet been opened: the password comes first. */
-  const lockedSource = source?.kind === 'document' && source.encrypted ? source : undefined
-  const needsPassword = lockedSource !== undefined && unlockedPath !== lockedSource.path
-  // Another file staged, or none: the password was for the one before.
+  /**
+   * Where a locked PDF's password is asked: Convert's first step, and on a
+   * Mac also the PDF hub and Compress, whose results Apple's PDFKit locks
+   * again with it (engines/pdf-lock.ts).
+   */
+  const lockEdits = useMemo(() => editsLockedPdfs(), [])
+  const passwordStep =
+    step === 'target' || (lockEdits && (step === 'pdf' || (step === 'mode' && mode === 'compress')))
+  /** The hub acts on every staged file, so a locked one anywhere in the list; else the one file. */
+  const lockedSource = (step === 'pdf' ? stage.sources : source ? [source] : []).find(
+    (s): s is DocumentInfo => s.kind === 'document' && s.encrypted,
+  )
+  /**
+   * What this step does to the locked file: opens it (Convert), changes its
+   * pages (the hub) or its content (Compress). A file whose lock allows that
+   * without a password is not asked for one; one whose lock forbids it is
+   * asked for the owner's.
+   */
+  const lockNeeds = step === 'pdf' ? 'assembly' : step === 'mode' ? 'changes' : 'open'
+  const freeKey = lockedSource ? `${lockedSource.path}\n${lockNeeds}` : undefined
+  /** Per file and step: true when no password is needed there. */
+  const [passwordFree, setPasswordFree] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   useEffect(() => {
-    if (unlocked.current && unlocked.current.path !== source?.path) {
+    const path = lockedSource?.path
+    if (path === undefined || freeKey === undefined || passwordFree.has(freeKey)) return
+    let live = true
+    const check =
+      lockNeeds === 'open'
+        ? unlocks(path, '')
+        : needsPasswordFor(path, lockNeeds).then((needs) => !needs)
+    check
+      .then((free) => {
+        if (live) setPasswordFree((was) => new Map(was).set(freeKey, free))
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [freeKey, lockedSource?.path, lockNeeds, passwordFree])
+  /** A locked PDF not yet opened, on a step that asks for its password: the password comes first. */
+  const needsPassword =
+    passwordStep &&
+    lockedSource !== undefined &&
+    unlockedPath !== lockedSource.path &&
+    freeKey !== undefined &&
+    passwordFree.get(freeKey) !== true
+  // The file it opened taken off the stage: the password was for that one.
+  const stagedPaths = stage.sources.map((s) => s.path).join('\n')
+  // biome-ignore lint/correctness/useExhaustiveDependencies: stagedPaths stands for the stage
+  useEffect(() => {
+    if (unlocked.current && !stage.sources.some((s) => s.path === unlocked.current?.path)) {
       unlocked.current = undefined
       setUnlockedPath(undefined)
     }
     setPasswordText('')
     setPasswordWrong(false)
-  }, [source?.path])
+  }, [stagedPaths])
   /** The units a target size is offered in: a video's or sound file's own (B never). */
   const unitsHere: readonly SizeUnit[] =
     source?.kind === 'media' ? sizeUnitsFor(source) : SIZE_UNIT_IDS
@@ -3935,23 +3982,38 @@ export function App({
   }
 
   // esc: `Prompt` clears what was typed first; on an empty field it goes
-  // where esc on "Convert to" goes for a document.
+  // where esc on the step's own question goes.
   useKeys(
     (_input, key) => {
       if (!key.escape) return
-      if (fromPdfHub) backToPdfHub()
+      if (step === 'pdf') {
+        setPdfReopen(undefined)
+        backToPromptKeepingStage()
+      } else if (fromPdfHub) backToPdfHub()
+      else if (step === 'mode') clearSource()
       else backToPromptKeepingStage()
     },
-    { isActive: step === 'target' && needsPassword && passwordText === '' },
+    { isActive: needsPassword && passwordText === '' },
   )
 
-  /** The password, into the convert jobs for the file it opened — the CLI does the same (`buildRasterJob`). */
+  /**
+   * The password, into the jobs for the file it opened: a conversion or
+   * Compress of it, or a page operation on a list it is in. The CLI does the
+   * same (`buildRasterJob`, `lockedPassword`).
+   */
   const withPassword = (jobs: Job[]): Job[] => {
     const held = unlocked.current
     if (!held) return jobs
     for (const job of jobs) {
       if (job.op === 'convert' && job.sources[0]?.path === held.path) {
         job.options.password = held.password
+      }
+      const pageOp = job.op === 'merge' || job.op === 'split' || job.op === 'extract'
+      if (
+        (pageOp || job.op === 'delete' || job.op === 'rotate') &&
+        job.sources.some((s) => s.path === held.path)
+      ) {
+        job.password = held.password
       }
     }
     return jobs
@@ -5116,7 +5178,7 @@ export function App({
     startWork(action.verb)
     setStep('converting')
     try {
-      const planned = action.plan([source], { ...values, destination })[0]
+      const planned = withPassword(action.plan([source], { ...values, destination }))[0]
       // `action` here is always convertAction or compressAction — both plan
       // only ever produce a `convert` job — but `plan()`'s return type is now
       // the full `Job` union (widened for the page actions), so the `target`/
@@ -5542,7 +5604,7 @@ export function App({
   const barTrail = (): Trail => {
     // A job not yet shown as Working: the bar stays as the last question left it.
     const at = running && !workShown ? lastQuestion.current : step
-    if (at === 'pdf') return pdfTrailNow
+    if (at === 'pdf' && !needsPassword) return pdfTrailNow
     if (at === 'watch') return watchTrailNow
     if (at === 'transcribe') return transcribeTrailNow
     if (at === 'colour') return colourTrailNow
@@ -5574,7 +5636,7 @@ export function App({
         : source
           ? displayName(source.path)
           : undefined
-    const screen = at === 'target' && needsPassword ? 'password' : at
+    const screen = needsPassword ? 'password' : at
     return trailFor({ mode, step: screen, answers: trailAnswers(), waiting, verb: work?.verb })
   }
 
@@ -5769,7 +5831,7 @@ export function App({
               }
             </Static>
 
-            {step === 'mode' && source && modeSpec?.kind === 'select' ? (
+            {step === 'mode' && !needsPassword && source && modeSpec?.kind === 'select' ? (
               <Box flexDirection="column" flexGrow={1}>
                 <Box marginBottom={1}>
                   <StepTitle
@@ -5888,7 +5950,7 @@ export function App({
               />
             ) : null}
 
-            {step === 'target' && lockedSource && needsPassword ? (
+            {lockedSource && needsPassword ? (
               <Box flexDirection="column" flexGrow={1}>
                 <StepTitle
                   mode={mode}
@@ -6831,8 +6893,9 @@ export function App({
               />
             ) : null}
 
-            {step === 'pdf' ? (
+            {step === 'pdf' && !needsPassword ? (
               <PdfFlow
+                locksOpen={lockEdits}
                 stage={stage}
                 width={width}
                 height={height}
@@ -6851,7 +6914,7 @@ export function App({
                   )
                   setPdfAsked(resume)
                   setPdfReopen(undefined)
-                  void handlePdfDone(jobs)
+                  void handlePdfDone(withPassword(jobs))
                 }}
                 // Keeps the stage rather than `clearSource`: `mode` is still
                 // 'pdf' on the way back out (nothing here resets it), so

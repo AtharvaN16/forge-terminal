@@ -1,7 +1,7 @@
 import { readFile, rm, stat } from 'node:fs/promises'
 import type { PDFDocument } from 'pdf-lib'
 import { writeAtomic } from '../core/atomic.js'
-import { cannotCompressMore, emptySelection, encryptedSource } from '../core/errors.js'
+import { cannotCompressMore, emptySelection } from '../core/errors.js'
 import { FORMATS } from '../core/formats.js'
 import { cutsToRanges, normalisePages } from '../core/pages.js'
 import type {
@@ -17,6 +17,14 @@ import { displayName } from '../utils/display-path.js'
 import { decodedInput } from './decoded.js'
 import { readHead } from './head.js'
 import { lazy, loadPdfLib, loadSharp, quietPdfLib } from './libs.js'
+import {
+  joinLocks,
+  type Lock,
+  type LockNeeds,
+  openLocked,
+  restoreForm,
+  sealLocked,
+} from './pdf-lock.js'
 import { copyPagesWithStructure } from './pdf-structure.js'
 import type { Engine, Measurer } from './types.js'
 
@@ -99,15 +107,39 @@ async function probe(path: string): Promise<DocumentInfo> {
 }
 
 /**
- * Refuses a password-protected source before any page operation touches it.
- * `probe` reports `encrypted` with `ignoreEncryption: true`, so this is the
- * one place that turns "known to be locked" into a refusal that names the
- * fix, rather than letting pdf-lib fail opaquely partway through a merge,
- * split, extract, delete or rotate.
+ * The sources one job reads, opened: a locked PDF through Apple's PDFKit with
+ * the job's password (engines/pdf-lock.ts), refused where that cannot be done
+ * (off a Mac), with a message that names the fix. Each output is then locked
+ * the way its sources were: the strictest of their locks, the same password.
  */
-function assertUnencrypted(sources: readonly { path: string; encrypted?: boolean }[]): void {
-  for (const s of sources) {
-    if (s.encrypted) throw encryptedSource(s.path)
+class Opened {
+  private readonly locks: Lock[] = []
+  constructor(
+    private readonly password: string | undefined,
+    private readonly needs: LockNeeds,
+  ) {}
+
+  /** The file's bytes, unlocked if it was locked. */
+  async bytes(source: { path: string; encrypted?: boolean }): Promise<Uint8Array> {
+    if (!source.encrypted) return readFile(source.path)
+    const { bytes, lock } = await openLocked(source.path, this.password, this.needs)
+    if (lock) this.locks.push(lock)
+    return bytes
+  }
+
+  async load(source: { path: string; encrypted?: boolean }): Promise<PDFDocument> {
+    if (!source.encrypted) return load(source.path)
+    const pdfLib = await loadPdfLib()
+    const bytes = await this.bytes(source)
+    const doc = await quietPdfLib(() => pdfLib.PDFDocument.load(bytes))
+    await restoreForm(doc)
+    return doc
+  }
+
+  /** `bytes` as they will be written: locked again if any source was. */
+  async seal(bytes: Uint8Array, output: string): Promise<Uint8Array> {
+    const lock = joinLocks(this.locks)
+    return lock ? sealLocked(bytes, this.password, lock, output) : bytes
   }
 }
 
@@ -300,7 +332,7 @@ async function merge(
   job: Extract<Job, { op: 'merge' }>,
   onPhase: (p: Progress) => void,
 ): Promise<Result> {
-  assertUnencrypted(job.sources.filter((s) => s.kind === 'document'))
+  const opened = new Opened(job.password, 'assembly')
   const pdfLib = await loadPdfLib()
   const out = await pdfLib.PDFDocument.create()
 
@@ -313,12 +345,12 @@ async function merge(
       await addPictures(out, source, await pixelsOf(source), 'merged', warnings)
       continue
     }
-    const src = await load(source.path)
+    const src = await opened.load(source)
     await copyPagesWithStructure(out, src, src.getPageIndices())
   }
 
   onPhase({ phase: 'writing' })
-  const bytes = await out.save()
+  const bytes = await opened.seal(await out.save(), job.outputs[0])
   const outputBytes = await writeAtomic(job.outputs[0], bytes)
   return { job, outputBytes, warnings }
 }
@@ -336,11 +368,11 @@ async function split(
   onPhase: (p: Progress) => void,
 ): Promise<Result> {
   const source = job.sources[0]
-  assertUnencrypted([source])
+  const opened = new Opened(job.password, 'assembly')
   const pdfLib = await loadPdfLib()
 
   onPhase({ phase: 'reading' })
-  const src = await load(source.path)
+  const src = await opened.load(source)
   const ranges = cutsToRanges(job.cuts, src.getPageCount())
 
   const written: string[] = []
@@ -357,7 +389,7 @@ async function split(
           `split produced ${ranges.length} parts but was given ${job.outputs.length} outputs`,
         )
       }
-      outputBytes += await writeAtomic(path, await out.save())
+      outputBytes += await writeAtomic(path, await opened.seal(await out.save(), path))
       written.push(path)
       onPhase({ phase: 'page', done: i + 1, total: ranges.length })
     }
@@ -382,13 +414,13 @@ async function extract(
   onPhase: (p: Progress) => void,
 ): Promise<Result> {
   const source = job.sources[0]
-  assertUnencrypted([source])
   if (job.pages.length === 0) {
     throw emptySelection('That extract selects no pages.')
   }
+  const opened = new Opened(job.password, 'assembly')
 
   onPhase({ phase: 'reading' })
-  const src = await load(source.path)
+  const src = await opened.load(source)
   // The same function `extractAction.plan` names the outputs from, so
   // `outputs[i]` is always the file named for `wanted[i]` (see
   // `core/pages.ts`'s `normalisePages`).
@@ -400,12 +432,15 @@ async function extract(
     if (!job.separate) {
       onPhase({ phase: 'writing' })
       const path = job.outputs[0] as string
-      outputBytes = await writeAtomic(path, await pagesInto(src, wanted))
+      outputBytes = await writeAtomic(path, await opened.seal(await pagesInto(src, wanted), path))
       written.push(path)
     } else {
       for (const [i, page] of wanted.entries()) {
         const path = job.outputs[i] as string
-        outputBytes += await writeAtomic(path, await pagesInto(src, [page]))
+        outputBytes += await writeAtomic(
+          path,
+          await opened.seal(await pagesInto(src, [page]), path),
+        )
         written.push(path)
         onPhase({ phase: 'page', done: i + 1, total: wanted.length })
       }
@@ -428,10 +463,10 @@ async function deletePages(
   onPhase: (p: Progress) => void,
 ): Promise<Result> {
   const source = job.sources[0]
-  assertUnencrypted([source])
+  const opened = new Opened(job.password, 'assembly')
 
   onPhase({ phase: 'reading' })
-  const src = await load(source.path)
+  const src = await opened.load(source)
   const drop = new Set(job.pages)
   const keep = src.getPageIndices().filter((i) => !drop.has(i))
   if (keep.length === 0) {
@@ -439,7 +474,10 @@ async function deletePages(
   }
 
   onPhase({ phase: 'writing' })
-  const outputBytes = await writeAtomic(job.outputs[0], await pagesInto(src, keep))
+  const outputBytes = await writeAtomic(
+    job.outputs[0],
+    await opened.seal(await pagesInto(src, keep), job.outputs[0]),
+  )
   return { job, outputBytes, warnings: [] }
 }
 
@@ -456,11 +494,11 @@ async function rotate(
   onPhase: (p: Progress) => void,
 ): Promise<Result> {
   const source = job.sources[0]
-  assertUnencrypted([source])
+  const opened = new Opened(job.password, 'assembly')
   const pdfLib = await loadPdfLib()
 
   onPhase({ phase: 'reading' })
-  const doc = await load(source.path)
+  const doc = await opened.load(source)
   for (const page of doc.getPages()) {
     // Twice-modulo, because JS `%` keeps the sign: a page stored at -270
     // rotated by a quarter turn would otherwise land at -180. Every value is
@@ -472,7 +510,10 @@ async function rotate(
   }
 
   onPhase({ phase: 'writing' })
-  const outputBytes = await writeAtomic(job.outputs[0], await doc.save())
+  const outputBytes = await writeAtomic(
+    job.outputs[0],
+    await opened.seal(await doc.save(), job.outputs[0]),
+  )
   return { job, outputBytes, warnings: [] }
 }
 
@@ -496,10 +537,10 @@ async function compressDocument(
   onPhase: (p: Progress) => void,
 ): Promise<Result> {
   const source = job.sources[0]
-  assertUnencrypted([source])
+  const opened = new Opened(job.options.password, 'changes')
   const { compressPdf } = await loadPdfCompress()
   onPhase({ phase: 'reading' })
-  const original = await readFile(source.path)
+  const original = await opened.bytes(source)
 
   onPhase({ phase: 'encoding' })
   /**
@@ -514,10 +555,12 @@ async function compressDocument(
    * compress a scan for. `--dpi` overrides it — pass the scan's own
    * resolution to keep every pixel.
    */
-  const { bytes, recompressed, skipped, fromDpi, toDpi } = await compressPdf(original, {
+  const compressed = await compressPdf(original, {
     quality: job.options.quality ?? 60,
     dpi: job.options.dpi ?? 150,
   })
+  const { recompressed, skipped, fromDpi, toDpi } = compressed
+  const bytes = await opened.seal(compressed.bytes, job.outputs[0])
 
   // `/compress` promises smaller: a copy no smaller than the source is not written.
   if (job.options.compress && bytes.length >= source.bytes) {
@@ -587,7 +630,8 @@ async function measurer(job: Job): Promise<Measurer | undefined> {
   if (source.kind !== 'document') return undefined
   const { compressPdf } = await loadPdfCompress()
 
-  const original = await readFile(source.path)
+  // A locked PDF is measured unlocked: locking it again adds the same little to every try.
+  const original = await new Opened(job.options.password, 'changes').bytes(source)
 
   return {
     ladder: [job.options.dpi ?? 150, 120, 96, 72].map((dpi) => ({ dpi })),

@@ -6,6 +6,31 @@
 
 ---
 
+## Amendment 2 — a locked PDF's pages change on a Mac — 2026-12-21
+
+Amendment 1 still holds: Forge has no `unlock`, and writes no decrypted file.
+What changes is that the page operations (merge, split, extract, delete,
+rotate) and Compress now work on a password-protected PDF **on a Mac**, and the
+result is **locked again with the same password**.
+
+- `helpers/pdf-lock/forge-pdf-lock.swift`, on Apple's PDFKit (macOS 12+,
+  universal, built by `scripts/build.mjs`): `open` gives Forge the unlocked
+  bytes on stdout, `seal` locks bytes again. The password arrives on stdin
+  only; nothing unlocked is written to disk. `src/engines/pdf-lock.ts` wraps it.
+- pdfium, not PDFKit, decides whether a password opens the file: PDFKit opened
+  the AES-256 fixture with any password (measured).
+- The copy keeps the original's lock: the open password if it had one, the
+  owner's password if that is what was given (else an owner password no one
+  knows), and the same permission bits. A lock that forbids page changes
+  (or content changes, for Compress) is refused unless the owner's password is
+  given: `pdf-lock-forbids`.
+- PDFKit writes RC4 128-bit (V2 R3). It offers nothing stronger, so an AES-256
+  original comes back on the older method, with the same password.
+- A locked file that opens without a password (it only limits changes) is never
+  asked for one; Convert renders it without one too.
+- The shell asks the password on the PDF hub and on Compress, with the field
+  Convert already uses. Off a Mac nothing changes: those rows stay dimmed.
+
 ## Amendment 1 — mupdf replaced by pdfium; unlock cut — 2026-08-20
 
 **This amendment supersedes every mention of `mupdf` and of the `unlock`

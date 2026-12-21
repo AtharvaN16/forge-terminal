@@ -222,7 +222,13 @@ export const pdfiumEngine: Engine = {
     // `conversion-failed`. Thrown as a `ForgeError`, which `runJobs` passes
     // through untouched (`isForgeError` in `core/run.ts`), so both front ends
     // get the wording that actually names `--password-stdin`.
-    if (source.encrypted && job.options.password === undefined) {
+    // A locked file that opens without a password (it only limits changes)
+    // needs none to be rendered.
+    if (
+      source.encrypted &&
+      job.options.password === undefined &&
+      !(await unlocks(source.path, ''))
+    ) {
       throw encryptedSource(source.path)
     }
     const dpi = job.options.dpi ?? 150

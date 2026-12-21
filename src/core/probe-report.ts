@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import { editsLockedPdfs } from '../engines/pdf-lock.js'
 import { actionsFor, convertAction } from './actions/index.js'
 import { rasterises, targetIdsFor } from './capabilities.js'
 import { type InputFailure, resolveInputs } from './resolve.js'
@@ -32,7 +33,8 @@ export type ProbeReport = {
   targets: FormatId[]
   /**
    * `actionsFor([source])` ids. Merge is never listed: it needs two or more
-   * files. For an encrypted PDF, only `convert`.
+   * files. For an encrypted PDF, only `convert`, unless this Mac changes
+   * locked PDFs (engines/pdf-lock.ts): then the page operations and compress too.
    */
   actions: string[]
 }
@@ -48,13 +50,15 @@ export function describeSource(
     bytes: source.bytes,
   }
   // An encrypted PDF can only be opened with a password, and only the pdfium
-  // raster path takes one: everything else (pdf, docx, every page operation)
-  // refuses it with encrypted-source. So probe lists just what will work.
+  // raster path takes one for a conversion: pdf and docx refuse it with
+  // encrypted-source. Its page operations and compress work on a Mac, through
+  // Apple's PDFKit. So probe lists just what will work here.
   const locked = source.kind === 'document' && source.encrypted === true
+  const edits = locked && editsLockedPdfs()
   const can = {
     targets: targetIdsFor(source).filter((t) => !locked || rasterises(t)),
     actions: actionsFor([source], installed)
-      .filter((a) => !locked || a.id === convertAction.id)
+      .filter((a) => !locked || a.id === convertAction.id || edits)
       .map((a) => a.id),
   }
   if (source.kind === 'image') {

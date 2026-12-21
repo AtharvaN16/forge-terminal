@@ -57,9 +57,11 @@ const HUB_HANDOFFS: { id: PdfHandoff; action: Action }[] = [
 
 /**
  * A password-protected PDF opens only for its pages to be rendered — Convert,
- * which asks for the password first. Every page operation and Compress has
- * to read and rewrite it, which Forge cannot do (phase 4a spec, Amendment 1),
- * so the hub dims them up front rather than failing after the questions.
+ * which asks for the password first — unless this is a Mac, where Apple's
+ * PDFKit opens it and locks the result again (engines/pdf-lock.ts; App asks
+ * the password before the hub). Elsewhere every page operation and Compress
+ * would have to read and rewrite it, which Forge cannot do there, so the hub
+ * dims them up front rather than failing after the questions.
  */
 const isLocked = (s: SourceInfo): boolean => s.kind === 'document' && s.encrypted
 const LOCKED = 'password-protected'
@@ -68,9 +70,13 @@ const LOCKED = 'password-protected'
  * Why a hand-off row is dimmed: compress needs images to re-encode. Both
  * modes take several PDFs as one batch, so compress needs them in one of them.
  */
-function handoffReason(id: PdfHandoff, sources: SourceInfo[]): string | undefined {
+function handoffReason(
+  id: PdfHandoff,
+  sources: SourceInfo[],
+  locksOpen: boolean,
+): string | undefined {
   if (id !== 'compress') return undefined
-  if (sources.some(isLocked)) return LOCKED
+  if (!locksOpen && sources.some(isLocked)) return LOCKED
   return sources.some((s) => compressAction.appliesTo([s])) ? undefined : 'no images to shrink'
 }
 
@@ -169,6 +175,8 @@ export interface PdfFlowProps {
   onTrail?: ((trail: Trail) => void) | undefined
   /** A file taken off the merge list: App takes it off the stage, so the card counts what is left. */
   onRemove?: ((path: string) => void) | undefined
+  /** This Mac changes locked PDFs (App has their password): their rows are not dimmed. */
+  locksOpen?: boolean | undefined
 }
 
 /**
@@ -190,6 +198,7 @@ export function PdfFlow({
   onSaved,
   resume,
   onRemove,
+  locksOpen = false,
 }: PdfFlowProps) {
   const palette = useTheme()
   const band = bandFor(width)
@@ -277,7 +286,7 @@ export function PdfFlow({
   const hubItems: Choice[] = [
     ...HUB_ACTIONS.map((a) => {
       const applies = a.appliesTo(stage.sources)
-      const locked = applies && stage.sources.some(isLocked)
+      const locked = applies && !locksOpen && stage.sources.some(isLocked)
       return {
         value: a.id,
         label: a.label,
@@ -289,7 +298,7 @@ export function PdfFlow({
     // convert picker sets its /pdf row apart from the formats.
     { value: '__gap__', label: '', hint: '', disabled: true },
     ...HUB_HANDOFFS.map(({ id, action: a }) => {
-      const reason = handoffReason(id, stage.sources)
+      const reason = handoffReason(id, stage.sources, locksOpen)
       return {
         value: id,
         label: a.label,

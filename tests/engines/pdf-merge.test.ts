@@ -60,14 +60,22 @@ describe('merge', () => {
     expect(seen).toContain('writing')
   })
 
-  it('refuses an encrypted source with a message that names the fix', async () => {
+  it('refuses an encrypted source with a message that names the fix, where locked PDFs cannot be changed', async () => {
     const dir = await makeTempDir()
     const a = await makeMarkedPdf(dir, 'a.pdf', [1])
     const info = await doc(a)
     const encrypted: DocumentInfo = { ...info, encrypted: true }
     const out = join(dir, 'out.pdf')
-    await expect(
-      pdfEngine.run({ op: 'merge', sources: [encrypted], outputs: [out] }, () => {}),
-    ).rejects.toThrow(/password/i)
+    // As off a Mac: no helper to open it with (engines/pdf-lock.ts).
+    const was = process.env.FORGE_PDF_LOCK_HELPER
+    process.env.FORGE_PDF_LOCK_HELPER = ''
+    try {
+      await expect(
+        pdfEngine.run({ op: 'merge', sources: [encrypted], outputs: [out] }, () => {}),
+      ).rejects.toThrow(/password/i)
+    } finally {
+      if (was === undefined) delete process.env.FORGE_PDF_LOCK_HELPER
+      else process.env.FORGE_PDF_LOCK_HELPER = was
+    }
   })
 })
