@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; color:var(--foreground,#e8e8e8); font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  .lead { font-size:16px; margin:0 0 14px }
+  .facts { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:0 0 8px }
+  .fact { background:#242424; border-radius:var(--radius,8px); padding:16px }
+  .fact b { display:block; font-size:18px } .fact span { color:#b0b0b0; font-size:12px }
+  h2 { font-size:16px; margin:26px 0 8px }
+  table { border-collapse:collapse; width:100% } td,th { text-align:left; padding:6px 10px; border-bottom:1px solid #333; font-size:13px } th { color:#b0b0b0; font-weight:400; font-size:12px }
+  .ok { color:#5fd38d } .bad { color:#e06c6c } .meh { color:#f0a04b } .dim { color:#b0b0b0; font-size:12px }
+  ul { margin:0; padding-left:18px } li { margin:4px 0 }
+  .card { display:grid; grid-template-columns:260px 1fr; gap:14px; background:#242424; border-radius:var(--radius,8px); padding:10px; margin:0 0 8px; font-size:13px } .card img { width:100%; border-radius:4px }
+  .rec { background:#242424; border-radius:var(--radius,8px); padding:16px; margin:26px 0 0 } .rec b { font-size:16px; display:block; margin-bottom:6px }
+  code { font-family:ui-monospace,Menlo,monospace; font-size:12px }
+</style></head><body>
+  <p class="lead">Read text now reads every script Apple's reader reads. On 13 test pages it matches Apple (or beats it, on Chinese and Japanese) on 9, is a little behind on Arabic, Hindi and Thai, and clearly behind on Vietnamese, where the models lack most of the stacked accents.</p>
+  <div class="facts">
+    <div class="fact"><b>40–45 MB</b><span>the download (was 20–24 MB); one archive for every script</span></div>
+    <div class="fact"><b>1–3 s a page</b><span>this Mac's processor alone, 0.5–0.9 GB at the most</span></div>
+    <div class="fact"><b>8 scripts</b><span>Latin, Chinese, Japanese, Korean, Cyrillic, Arabic, Devanagari, Thai</span></div>
+    <div class="fact"><b>Apache-2.0</b><span>all models (PaddlePaddle)</span></div>
+  </div>
+
+  <h2>Against Apple Vision, on the same pages</h2>
+  <p class="dim" style="margin:0 0 8px">Each page is the first paragraphs of that language's Wikipedia article on Earth, drawn in a system font, so the true text is known. The number is the share of characters wrong (lower is better). Average over the 13 pages Apple reads: Forge 1.8%, Apple 0.7%.</p>
+  <table><tr><th>Page</th><th>Forge</th><th>Apple Vision</th><th></th></tr><tr><td>English</td><td>0.0%</td><td>0.0%</td><td class="ok">Same or better</td></tr><tr><td>French</td><td>0.0%</td><td>0.3%</td><td class="ok">Same or better</td></tr><tr><td>German</td><td>0.4%</td><td>0.3%</td><td class="ok">Same or better</td></tr><tr><td>Vietnamese</td><td>15.3%</td><td>0.0%</td><td class="bad">Behind</td></tr><tr><td>Russian</td><td>0.4%</td><td>0.6%</td><td class="ok">Same or better</td></tr><tr><td>Ukrainian</td><td>0.3%</td><td>0.1%</td><td class="ok">Same or better</td></tr><tr><td>Arabic</td><td>2.8%</td><td>0.0%</td><td class="meh">A little behind</td></tr><tr><td>Hindi</td><td>1.8%</td><td>0.0%</td><td class="meh">A little behind</td></tr><tr><td>Thai</td><td>0.8%</td><td>0.1%</td><td class="meh">A little behind</td></tr><tr><td>Korean</td><td>0.2%</td><td>0.0%</td><td class="ok">Same or better</td></tr><tr><td>Japanese</td><td>0.3%</td><td>1.6%</td><td class="ok">Same or better</td></tr><tr><td>Chinese (simplified)</td><td>0.3%</td><td>2.4%</td><td class="ok">Same or better</td></tr><tr><td>Chinese (traditional)</td><td>0.5%</td><td>3.8%</td><td class="ok">Same or better</td></tr><tr><td>Greek</td><td>50.5%</td><td>96.8%</td><td class="meh">Neither reads it</td></tr></table>
+
+  <h2>Real photos (no true text, so compared with Apple)</h2>
+  <p class="dim" style="margin:0 0 8px">19 photos from Wikimedia Commons: signs, book covers, a scanned table, newspapers. Counting which characters both readings found, in any order, the middle photo agrees 79%. Signs mixing scripts, which no single model can read, are read line by line.</p>
+  <div class="card"><img src="/Users/atharvanayak/Developer/Convert Terminal/mockups/read-text-scripts-2026-10/ko-sign-1.jpg"><div><b>Station sign: Korean, Chinese, Japanese, English</b><br><span class="dim">Apple Vision</span><br>JO 01 久里浜 くりはま Kurihama 1002 衣笠 Kinugasa 久里滨 구리하마<br><span class="dim">Forge, new</span><br>久里浜 JO 久里滨 구리하마 01 くりはま Kurihama 衣笠 Kinugasa JO 02</div></div><div class="card"><img src="/Users/atharvanayak/Developer/Convert Terminal/mockups/read-text-scripts-2026-10/ru-0.jpg"><div><b>Russian service book</b><br><span class="dim">Apple Vision</span><br>вшего автомо- ая 1999 г. ІСЬЮ): ГО автомо- вкой обл. АКЦИОНЕРНОЕ ОБЩЕСТВО „АВТОВАЗ" "АРТ-АВТО" адрес: г. Москва, ул. Кетчерская, 2-3 АВТОМОБИЛЬ Факт. <br><span class="dim">Forge, new</span><br>вшего aBTOMO- АКЦИОНЕРНОЕ ОБЩЕСТВО „АВТОВАЗ" OO"APT-ABTO' 59 ” адрес: г. Москва, ул. Нетчерская, 2-3 Факт. адрес: г. Москва, ул. Вавилова, 13а тел./фа</div></div><div class="card"><img src="/Users/atharvanayak/Developer/Convert Terminal/mockups/read-text-scripts-2026-10/ar-sign-0.jpg"><div><b>Arabic shop sign with Cyrillic</b><br><span class="dim">Apple Vision</span><br>AN I الدولية للتجارة ولخدمك التحاربة ALAR تحليص جمركى ١٠٠ تيراد تصديد МЕЖДУНАРОЦН Я КО ГА ИЯ 10 Т РГОВЛЕ К ХИ جلود التمساح<br><span class="dim">Forge, new</span><br>الدولتة للتجارة و لحدم التحاربة تحليص بجمركي ا تيدرادتصدير جلود التمساح AN ALAA МЕЖДУНАРОДН Я КО ГА ИЯ 10 T PrOBJE K X1 ٠الغبى ULI,FUO</div></div><div class="card"><img src="/Users/atharvanayak/Developer/Convert Terminal/mockups/read-text-scripts-2026-10/ja-sign-0.jpg"><div><b>Japanese road sign with English</b><br><span class="dim">Apple Vision</span><br>←さかさ銀杏「 Sakasa Icho 韮崎 富士川 Nirasaki Fujikawa 早川 Hayakawa 西山忍 shiyama Onsen 道の駅 みのぶ 本栖 7800円あエ川様元ゼンター Minobu 下部温泉早川.G 52)
+Motosu 下部温泉鄉 POROEOE Shinobeo<br><span class="dim">Forge, new</span><br>さかさ銀杏 Sakasa Icho 菲崎 Nirasaki 富士川 Fujikawa 道の駅みのぶ 7800m 富士川観光センター OAOS&PD 富士川クラフトバーク 下部温泉早川I.C Shimobeonsen Hakawa 早川西山温泉 本栖下部温泉郷 Minobu Motosu Shimob</div></div><div class="card"><img src="/Users/atharvanayak/Developer/Convert Terminal/mockups/read-text-scripts-2026-10/th-0.jpg"><div><b>Thai station sign</b><br><span class="dim">Apple Vision</span><br>สุราษฎร์ธานี SURAT THANI<br><span class="dim">Forge, new</span><br>สุราษฎร์ธานี SURAT THANI</div></div>
+
+  <h2>What was chosen, and why</h2>
+  <ul>
+    <li><b>One archive, not per-script downloads.</b> Nothing can tell what script a page is in until a model has tried to read it, so a script that downloads on demand would first fail ("no text found") and then need a second install. All six recognisers together are 34 MB; loading only the ones a page needs keeps a Latin page at 0.5 GB.</li>
+    <li><b>Which model reads a page: their own confidence.</b> The main model (Latin, Chinese, Japanese) reads the widest lines; if it is sure, that is the page. If not, the others read the same lines and the surest wins. Cyrillic is always asked, since a Latin model reads it in lookalike letters and is sure of itself. No language setting is needed, and none is used.</li>
+    <li><b>Half-size files, same answers.</b> The weights are stored in half precision. On all 28 test pages the readings are the same as the full-size originals; int8 instead was 40% worse.</li>
+    <li><b>Detector unchanged.</b> Three newer detectors were tried; none beat the one already shipped.</li>
+    <li><b>Layout:</b> Chinese, Japanese and Thai lines join with no space and no hyphen mending, ideograph paragraphs keep their line spacing, and a column of Chinese prose is not taken for a table.</li>
+  </ul>
+
+  <h2>Not covered</h2>
+  <ul>
+    <li><b>Vietnamese:</b> about 15% of characters wrong (stacked accents are missing from the models). Apple has none.</li>
+    <li><b>Vertical text</b> (old newspapers) is not read.</li>
+    <li><b>Arabic and Hindi</b> lose a mark now and then (3% and 2%; Apple 0%).</li>
+    <li>Mixed signs are close to Apple but not the same; some small lines are read in lookalike letters.</li>
+  </ul>
+
+  <div class="rec"><b>Ready for you: upload, then publish.</b>
+    The branch builds six archives (40–45 MB each, pinned in the catalogue at version 1.1.0) from six model files. Upload the six <code>rec-*.onnx</code> files to a release <code>model-read-text-scripts-v1</code>, then the six archives to <code>ext-read-text-v1.1.0</code>. No new words appear anywhere in the app.</div>
+</body></html>
