@@ -16,7 +16,8 @@ import type {
 import { displayName } from '../utils/display-path.js'
 import { decodedInput } from './decoded.js'
 import { readHead } from './head.js'
-import { lazy, loadPdfLib, loadSharp } from './libs.js'
+import { lazy, loadPdfLib, loadSharp, quietPdfLib } from './libs.js'
+import { copyPagesWithStructure } from './pdf-structure.js'
 import type { Engine, Measurer } from './types.js'
 
 /**
@@ -50,7 +51,8 @@ const WRITES: ReadonlySet<FormatId> = new Set<FormatId>(['pdf'])
  */
 async function load(path: string): Promise<PDFDocument> {
   const pdfLib = await loadPdfLib()
-  return pdfLib.PDFDocument.load(await readFile(path), { ignoreEncryption: true })
+  const bytes = await readFile(path)
+  return quietPdfLib(() => pdfLib.PDFDocument.load(bytes, { ignoreEncryption: true }))
 }
 
 /**
@@ -149,24 +151,57 @@ function assertUnencrypted(sources: readonly { path: string; encrypted?: boolean
  * `.rotate()` into that same call is free — `.rotate()` with no arguments is
  * sharp's EXIF auto-orient and a no-op when there is nothing to apply.
  */
-async function embedBytes(doc: PDFDocument, source: ImageInfo, raw: Buffer) {
+async function embedBytes(doc: PDFDocument, source: ImageInfo, raw: Buffer, page = 0) {
   const sharp = await loadSharp()
   const embeddable = source.format === 'jpeg' || source.format === 'png'
-  const orientation = embeddable ? (await sharp(raw).metadata()).orientation : undefined
+  const meta = await sharp(raw, { page }).metadata()
 
-  if (embeddable && (orientation === undefined || orientation === 1)) {
-    return source.format === 'jpeg' ? doc.embedJpg(raw) : doc.embedPng(raw)
+  if (embeddable && (meta.orientation === undefined || meta.orientation === 1)) {
+    const image = source.format === 'jpeg' ? await doc.embedJpg(raw) : await doc.embedPng(raw)
+    return await withProfile(doc, image, meta.icc)
   }
 
-  if (source.format === 'jpeg') {
-    const rotated = await sharp(raw)
-      .rotate()
-      .jpeg({ quality: FORMATS.jpeg.defaultQuality, mozjpeg: true })
-      .toBuffer()
-    return doc.embedJpg(rotated)
-  }
+  // The profile goes with the pixels: kept as it is, except CMYK's, which
+  // cannot describe the RGB Sharp writes, so that is matched to sRGB.
+  const decoded = sharp(raw, { page }).rotate()
+  const profiled = meta.space === 'cmyk' ? decoded.withIccProfile('srgb') : decoded.keepIccProfile()
+  const bytes =
+    source.format === 'jpeg'
+      ? await profiled.jpeg({ quality: FORMATS.jpeg.defaultQuality, mozjpeg: true }).toBuffer()
+      : await profiled.png().toBuffer()
+  const image = source.format === 'jpeg' ? await doc.embedJpg(bytes) : await doc.embedPng(bytes)
+  return await withProfile(doc, image, (await sharp(bytes).metadata()).icc)
+}
 
-  return doc.embedPng(await sharp(raw).rotate().png().toBuffer())
+/** The channels an ICC profile describes, from its header's colour space. */
+const PROFILE_CHANNELS: Record<string, number> = { 'RGB ': 3, CMYK: 4, GRAY: 1 }
+
+/**
+ * Gives an embedded picture its own colour profile. pdf-lib writes every
+ * picture as DeviceRGB (or DeviceCMYK) with no profile, so a P3 or Adobe RGB
+ * photo's numbers were read as sRGB and looked faded, and a CMYK one looked
+ * different in every viewer. An `/ICCBased` colour space is the PDF's way to
+ * carry the profile. A profile that does not fit the picture's colour space
+ * is left out: the picture keeps pdf-lib's device space.
+ */
+async function withProfile(
+  doc: PDFDocument,
+  image: Awaited<ReturnType<PDFDocument['embedPng']>>,
+  icc: Buffer | undefined,
+) {
+  const channels =
+    icc && icc.length > 20 ? PROFILE_CHANNELS[icc.toString('latin1', 16, 20)] : undefined
+  if (!icc || !channels) return image
+  await image.embed()
+  const { PDFName, PDFRawStream } = await loadPdfLib()
+  const stream = doc.context.lookup(image.ref)
+  if (!(stream instanceof PDFRawStream)) return image
+  const device = stream.dict.get(PDFName.of('ColorSpace'))
+  const fits = { 1: 'DeviceGray', 3: 'DeviceRGB', 4: 'DeviceCMYK' }[channels]
+  if (!(device instanceof PDFName) || device.asString() !== `/${fits}`) return image
+  const profile = doc.context.register(doc.context.flateStream(icc, { N: channels }))
+  stream.dict.set(PDFName.of('ColorSpace'), doc.context.obj([PDFName.of('ICCBased'), profile]))
+  return image
 }
 
 /**
@@ -175,12 +210,48 @@ async function embedBytes(doc: PDFDocument, source: ImageInfo, raw: Buffer) {
  * the photo's orientation as EXIF, so `embedBytes` still rotates it.
  */
 async function pixelsOf(source: ImageInfo): Promise<Buffer> {
+  // A JPEG goes in as it is, CMYK included: a PDF holds CMYK, and print keeps
+  // its inks. `decodedInput` would match a CMYK one to sRGB, as PNG bytes.
+  if (source.format === 'jpeg') return readFile(source.path)
   const input = await decodedInput(source.path, source.format)
   return typeof input === 'string' ? readFile(input) : input
 }
 
 /**
- * One page, sized to the image, holding the whole image at its native
+ * Each picture of a source as a page of `doc`, sized to it: every page of a
+ * document's (a TIFF's), and an animation's first frame, with the warning
+ * that says what was left out.
+ */
+async function addPictures(
+  doc: PDFDocument,
+  source: ImageInfo,
+  raw: Buffer,
+  verb: 'converted' | 'merged',
+  warnings: Warning[],
+): Promise<void> {
+  const pages = FORMATS[source.format].paged ? source.frames : 1
+  if (source.frames > 1 && pages === 1) {
+    // Rule 4 (spec): never drop frames silently. A PDF page has no concept
+    // of animation, so any source with more than one frame loses everything
+    // past the first — the same warning `image.ts` raises for a lossless
+    // target that cannot animate either, reusing its code.
+    warnings.push({
+      code: 'animation-flattened',
+      message:
+        `${displayName(source.path)} has ${source.frames} frames, and ` +
+        `${FORMATS.pdf.label} cannot animate. Only the first frame was ${verb}.`,
+    })
+  }
+  for (let page = 0; page < pages; page++) {
+    const embedded = await embedBytes(doc, source, raw, page)
+    doc
+      .addPage([embedded.width, embedded.height])
+      .drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height })
+  }
+}
+
+/**
+ * A page for each picture (each page of a TIFF), sized to it, holding it at its native
  * resolution — the inbound half of phase 4a. `outputs`/`sources` are single
  * because `convert` is defined that way (see `core/types.ts`); a multi-image
  * PDF is a `merge` of several single-image PDFs, not a variant of this.
@@ -212,28 +283,13 @@ async function imageToPdf(
   }
 
   const warnings: Warning[] = []
-  // Rule 4 (spec): never drop frames silently. A PDF page has no concept of
-  // animation, so any source with more than one frame loses everything past
-  // the first — the same warning `image.ts` raises for a lossless target
-  // that cannot animate either, reusing its code rather than inventing one.
-  if (source.frames > 1) {
-    warnings.push({
-      code: 'animation-flattened',
-      message:
-        `${displayName(source.path)} has ${source.frames} frames, and ` +
-        `${FORMATS.pdf.label} cannot animate. Only the first frame was converted.`,
-    })
-  }
-
   onPhase({ phase: 'reading' })
   const raw = await pixelsOf(source)
 
   onPhase({ phase: 'encoding' })
   const pdfLib = await loadPdfLib()
   const doc = await pdfLib.PDFDocument.create()
-  const embedded = await embedBytes(doc, source, raw)
-  const page = doc.addPage([embedded.width, embedded.height])
-  page.drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height })
+  await addPictures(doc, source, raw, 'converted', warnings)
 
   onPhase({ phase: 'writing' })
   const outputBytes = await writeAtomic(job.outputs[0], await doc.save())
@@ -254,22 +310,11 @@ async function merge(
     // A picture is one page, sized to it, as `imageToPdf` makes it — so
     // `forge *.jpg --merge` is one PDF without a PDF per picture first.
     if (source.kind === 'image') {
-      if (source.frames > 1) {
-        warnings.push({
-          code: 'animation-flattened',
-          message:
-            `${displayName(source.path)} has ${source.frames} frames, and ` +
-            `${FORMATS.pdf.label} cannot animate. Only the first frame was merged.`,
-        })
-      }
-      const embedded = await embedBytes(out, source, await pixelsOf(source))
-      const page = out.addPage([embedded.width, embedded.height])
-      page.drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height })
+      await addPictures(out, source, await pixelsOf(source), 'merged', warnings)
       continue
     }
     const src = await load(source.path)
-    const pages = await out.copyPages(src, src.getPageIndices())
-    for (const page of pages) out.addPage(page)
+    await copyPagesWithStructure(out, src, src.getPageIndices())
   }
 
   onPhase({ phase: 'writing' })
@@ -304,8 +349,7 @@ async function split(
     for (const [i, range] of ranges.entries()) {
       const out = await pdfLib.PDFDocument.create()
       const indices = Array.from({ length: range.to - range.from + 1 }, (_, n) => range.from + n)
-      const pages = await out.copyPages(src, indices)
-      for (const page of pages) out.addPage(page)
+      await copyPagesWithStructure(out, src, indices)
 
       const path = job.outputs[i]
       if (path === undefined) {
@@ -325,12 +369,11 @@ async function split(
   return { job, outputBytes, warnings: [] }
 }
 
-/** Copy an explicit page list into a new document, in the order given. */
+/** Copy an explicit page list into a new document, in the order given, with its fields and bookmarks. */
 async function pagesInto(src: PDFDocument, indices: number[]): Promise<Uint8Array> {
   const pdfLib = await loadPdfLib()
   const out = await pdfLib.PDFDocument.create()
-  const pages = await out.copyPages(src, indices)
-  for (const page of pages) out.addPage(page)
+  await copyPagesWithStructure(out, src, indices)
   return out.save()
 }
 

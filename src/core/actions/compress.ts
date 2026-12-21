@@ -1,5 +1,6 @@
 import { dirname, join } from 'node:path'
 import { lastSegment } from '../../utils/last-segment.js'
+import { writableFormats } from '../capabilities.js'
 import { invalidArguments } from '../errors.js'
 import { FORMATS, openingQuality, primaryExtension } from '../formats.js'
 import { fitName } from '../output-path.js'
@@ -10,6 +11,10 @@ import { compressedFormat, mediaOptionsOf } from './media.js'
 
 /** A video, as against a sound file (a sound file's quality is its bitrate). */
 const hasPictureOut = (source: MediaInfo) => FORMATS[source.format].media === 'video'
+
+/** A quality, 1–100, as a sound bitrate on the Quality slider's own steps: 32k to 320k by 32. */
+export const soundBitrateOf = (quality: number): number =>
+  32 + Math.round(((Math.min(100, Math.max(1, quality)) - 1) / 99) * 9) * 32
 
 const soleImage = (sources: SourceInfo[]): ImageInfo | undefined =>
   sources.length === 1 && sources[0]?.kind === 'image' ? sources[0] : undefined
@@ -59,6 +64,9 @@ export const compressAction: Action = {
     const image = soleImage(sources)
     if (image !== undefined) {
       const spec = FORMATS[image.format]
+      // A format Forge only reads (HEIC, RAW) cannot stay itself: offered,
+      // it failed with "no engine runs convert".
+      if (!writableFormats().includes(image.format)) return false
       return spec.lossy || spec.quantisable === true
     }
 
@@ -171,7 +179,21 @@ export const compressAction: Action = {
     // join, not a '/': on Windows a '/' left the path unlike the folder's own,
     // so `forge watch` did not know its -small file and compressed it again.
     const output = join(destination, fitName(stem, `${SUFFIX}${primaryExtension(target)}`))
-    const media = source.kind === 'media' ? mediaOptionsOf(values) : undefined
+    // A sound file's quality is its bitrate (the slider above). A quality
+    // given without one (`forge song.wav -q 40`) is read on that slider's
+    // scale, 1 → 32k and 100 → 320k: ignored, every quality wrote one file.
+    const soundQuality =
+      source.kind === 'media' &&
+      !hasPictureOut(source) &&
+      mode === 'quality' &&
+      typeof values.quality === 'number' &&
+      typeof values.bitrate !== 'number'
+    const media =
+      source.kind === 'media'
+        ? mediaOptionsOf(
+            soundQuality ? { ...values, bitrate: soundBitrateOf(Number(values.quality)) } : values,
+          )
+        : undefined
 
     return [
       {

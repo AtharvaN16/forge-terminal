@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { videoResized } from '../../src/core/size.js'
 import type { ImageInfo } from '../../src/core/types.js'
 import { editRows } from '../../src/shell/edit.js'
 import type { Row } from '../../src/shell/home-art.js'
@@ -38,6 +39,11 @@ describe('Resize’s slider (H3)', () => {
 describe('the exact pair (X)', () => {
   it('keeps the shape from a typed width, and draws the side that follows dim', () => {
     expect(exactFromWidth(PHOTO, 1200)).toEqual({ width: 1200, height: 900 })
+    // A video's sides are even, as the file will be: 200 wide is 112 high, not 113.
+    expect(exactFromWidth({ width: 640, height: 360 }, 200, videoResized)).toEqual({
+      width: 200,
+      height: 112,
+    })
     const rows = exactPairRows({
       palette: DARK,
       mode: 'edit',

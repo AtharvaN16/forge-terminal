@@ -102,4 +102,27 @@ describe('watchFolder', () => {
     await wait(400)
     expect(seen).toEqual([])
   })
+
+  it('hands a file over again, changed, when it is written again in place', async () => {
+    const dir = await makeTempDir()
+    const old = join(dir, 'old.png')
+    await writeFile(old, 'x')
+    const seen: string[] = []
+    open = watchFolder(dir, [old], {
+      ...FAST,
+      sweepMs: 100,
+      onFile: (p, changed) => seen.push(`${changed ? 'changed' : 'new'} ${p}`),
+    })
+    await wait(80)
+    const fresh = join(dir, 'new.png')
+    await writeFile(fresh, 'y')
+    await until(seen, 1)
+    // A different size and time: written again, as a save over it does.
+    await wait(20)
+    await writeFile(old, 'xx')
+    await writeFile(fresh, 'yy')
+    await until(seen, 3)
+    await wait(300)
+    expect(seen.sort()).toEqual([`changed ${old}`, `changed ${fresh}`, `new ${fresh}`].sort())
+  })
 })

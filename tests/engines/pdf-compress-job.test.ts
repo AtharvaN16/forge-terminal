@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { type PDFArray, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib'
+import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import type { DocumentInfo, Job } from '../../src/core/types.js'
 import { pdfEngine } from '../../src/engines/pdf.js'
@@ -144,5 +146,46 @@ describe('resolution is reduced by default', () => {
     const source = (await probe(await makeScannedPdf(dir, 'low.pdf', { dpi: 72 }))) as DocumentInfo
     const result = await pdfEngine.run(await compressJob(dir, source, 60), () => {})
     expect(result.warnings.map((w) => w.message).join(' ')).not.toMatch(/dpi/i)
+  })
+})
+
+describe('colour', () => {
+  it("keeps a P3 photo's numbers P3, as its ICCBased space declares: matched to sRGB, they read too strong", async () => {
+    const dir = await makeTempDir()
+    const photo = join(dir, 'p3.jpg')
+    // Noise, so the re-encode is smaller and happens.
+    const noise = Buffer.from(Array.from({ length: 256 * 256 * 3 }, (_, i) => (i * 7919) % 251))
+    await sharp(noise, { raw: { width: 256, height: 256, channels: 3 } })
+      .withIccProfile('p3')
+      .jpeg({ quality: 98 })
+      .toFile(photo)
+    const made = join(dir, 'p3.pdf')
+    const image = await probe(photo)
+    await pdfEngine.run(
+      {
+        op: 'convert',
+        sources: [image],
+        outputs: [made],
+        target: 'pdf',
+        options: { background: '#ffffff', keepMetadata: false },
+      },
+      () => {},
+    )
+    const source = (await probe(made)) as DocumentInfo
+    await pdfEngine.run(await compressJob(dir, source, 40), () => {})
+
+    const doc = await PDFDocument.load(await readFile(join(dir, 'out.pdf')))
+    const jpegs = [...doc.context.enumerateIndirectObjects()]
+      .map(([, o]) => o)
+      .filter(
+        (o): o is PDFRawStream =>
+          o instanceof PDFRawStream && o.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'),
+      )
+    expect(jpegs).toHaveLength(1)
+    const jpeg = jpegs[0] as PDFRawStream
+    expect(String((jpeg.dict.get(PDFName.of('ColorSpace')) as PDFArray).get(0))).toBe('/ICCBased')
+    // Re-encoded (smaller), and still carrying its profile: the numbers were not converted.
+    expect(jpeg.contents.byteLength).toBeLessThan((await stat(photo)).size)
+    expect((await sharp(Buffer.from(jpeg.contents)).metadata()).icc).toBeDefined()
   })
 })

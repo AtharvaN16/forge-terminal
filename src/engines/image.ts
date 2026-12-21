@@ -9,6 +9,7 @@ import {
   renameAtomic,
   tempBeside,
 } from '../core/atomic.js'
+import { parseHex } from '../core/colour/space.js'
 import { type Aspect, aspectLabel, type Box, largestBox, type Thumb } from '../core/crop.js'
 import { debandLevel } from '../core/deband.js'
 import {
@@ -291,6 +292,30 @@ export function encode(
 }
 
 /**
+ * `encode`'s bytes. A lossless PNG is encoded twice, at once, and the smaller
+ * kept. Row filtering (libpng choosing a filter per row) halves a photo or a
+ * gradient (a 48 MP photo 13 MB → 6.2 MB, a 16-bit ramp 93 KB → 1 KB), but
+ * makes flat screenshot art about 40% larger, where unfiltered rows compress
+ * best. Neither wins everywhere; the smaller of the two is never bigger than
+ * the unfiltered PNG Forge wrote before.
+ */
+export async function encodeBytes(
+  pipeline: Sharp,
+  target: FormatId,
+  quality?: number,
+  compress?: ConvertOptions['compress'],
+): Promise<Buffer> {
+  if (target !== 'png' || compress) {
+    return await encode(pipeline, target, quality, compress).toBuffer()
+  }
+  const [plain, filtered] = await Promise.all([
+    encode(pipeline.clone(), target).toBuffer(),
+    pipeline.clone().png({ compressionLevel: 6, adaptiveFiltering: true }).toBuffer(),
+  ])
+  return filtered.length < plain.length ? filtered : plain
+}
+
+/**
  * PNG and GIF made smaller by losing something, which only `/compress` asks
  * for: `/convert` keeps both lossless.
  *
@@ -338,12 +363,71 @@ function quantise(
  * instead: a dot pattern drawn per frame would flicker, and error diffused
  * through alpha has no good answer.
  */
+/**
+ * The 16-bit colourspace a 16-bit source keeps in a format that holds 16 bits
+ * (PNG, TIFF). Sharp writes 8 bits unless it is asked, which cut a 16-bit
+ * PNG to 8 in a conversion declared lossless.
+ */
+async function keptDepth(
+  pipeline: Sharp,
+  target: FormatId,
+): Promise<'rgb16' | 'grey16' | undefined> {
+  if (!FORMATS[target].deep) return undefined
+  const { depth, space, channels } = await pipeline.metadata()
+  if (depth !== 'ushort') return undefined
+  return space === 'grey16' || (channels ?? 3) <= 2 ? 'grey16' : 'rgb16'
+}
+
+/**
+ * A still picture's soft edges matted for a format whose pixels are either
+ * see-through or solid (`hardAlpha`): a pixel half there or more is blended
+ * onto `background` and made solid, one less is made see-through. Left to the
+ * encoder, the cut kept the edge's own colour at full strength, and an
+ * antialiased logo came out jagged. Smooth on the background colour, which
+ * is what `--background` asks for; on another colour a thin fringe shows,
+ * as from any matte. An animation is left as it was.
+ */
+export async function matted(pipeline: Sharp, background: string): Promise<Sharp> {
+  if (!(await pipeline.metadata()).hasAlpha) return pipeline
+  const { data, info } = await pipeline
+    .clone()
+    .withIccProfile('srgb')
+    .toColourspace('srgb')
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  if (info.channels !== 4) return pipeline
+  const bg = parseHex(background) ?? { r: 255, g: 255, b: 255 }
+  const under = [bg.r, bg.g, bg.b]
+  let soft = false
+  for (let i = 3; i < data.length; i += 4) {
+    const a = data[i] as number
+    if (a === 0 || a === 255) continue
+    soft = true
+    if (a < 128) {
+      data[i] = 0
+      continue
+    }
+    for (let c = 0; c < 3; c++) {
+      const at = i - 3 + c
+      data[at] = Math.round(((data[at] as number) * a + (under[c] as number) * (255 - a)) / 255)
+    }
+    data[i] = 255
+  }
+  if (!soft) return pipeline
+  const sharp = await loadSharp()
+  const raw = { width: info.width, height: info.height, channels: 4 as const }
+  return sharp(data, { raw }).withIccProfile('srgb')
+}
+
 async function encodeBuffer(
   pipeline: Sharp,
   target: FormatId,
   options: ConvertOptions,
   animated: boolean,
 ): Promise<Buffer> {
+  if (FORMATS[target].hardAlpha && !animated) {
+    pipeline = await matted(pipeline, options.background)
+  }
   if (options.deband) {
     const sharp = await loadSharp()
     // sRGB first, as Dither does: the raw pixels leave without their profile.
@@ -357,16 +441,18 @@ async function encodeBuffer(
       smoothed = deband(smoothed, info.width, info.height, info.channels, pass, i + 1)
     })
     const raw = { width: info.width, height: info.height, channels: info.channels }
-    return await encode(
+    return await encodeBytes(
       sharp(smoothed, { raw }).withIccProfile('srgb'),
       target,
       options.quality,
       options.compress,
-    ).toBuffer()
+    )
   }
   const colours = options.dither
   if (colours === undefined || !FORMATS[target].quantisable) {
-    return await encode(pipeline, target, options.quality, options.compress).toBuffer()
+    const depth = options.compress ? undefined : await keptDepth(pipeline, target)
+    const kept = depth ? pipeline.toColourspace(depth) : pipeline
+    return await encodeBytes(kept, target, options.quality, options.compress)
   }
   const palette = (p: Sharp) =>
     target === 'gif'
@@ -419,9 +505,28 @@ function stripAlpha(rgba: Buffer): Buffer {
   return out
 }
 
-/** Whether an encode to `target` keeps every frame of `source`: an animation into a format that can animate. */
-const keepsFrames = (source: SourceInfo, target: FormatId): boolean =>
-  source.kind === 'image' && source.frames > 1 && FORMATS[target].animatable
+/**
+ * Whether an encode to `target` keeps every frame of `source`: an animation
+ * into a format that can animate, or a document's pages (a TIFF's) into a
+ * format that holds pages. Pages are not frames: a scanned TIFF once became a
+ * GIF animation, and a TIFF of it lost every page but the first.
+ */
+async function keepsFrames(source: SourceInfo, target: FormatId): Promise<boolean> {
+  if (source.kind !== 'image' || source.frames < 2) return false
+  if (!FORMATS[source.format].paged) return FORMATS[target].animatable
+  return FORMATS[target].paged === true && (await samePages(source.path, source.frames))
+}
+
+/** Whether every page is the first's size: Sharp reads pages as one strip, which needs one width and height. */
+async function samePages(path: string, pages: number): Promise<boolean> {
+  const sharp = await loadSharp()
+  const first = await sharp(path).metadata()
+  for (let page = 1; page < pages; page++) {
+    const m = await sharp(path, { page }).metadata()
+    if (m.width !== first.width || m.height !== first.height) return false
+  }
+  return true
+}
 
 /**
  * Writes via a sibling temp file and renames. A crash mid-write can then never
@@ -531,6 +636,18 @@ async function pipelineFor(
   // Rule 3: strip EXIF/GPS by default, always keep the colour profile so
   // colours do not shift on wide-gamut displays.
   pipeline = options.keepMetadata ? pipeline.keepMetadata() : pipeline.keepIccProfile()
+  // Except where a kept profile would be wrong: a CMYK source's print profile
+  // cannot describe the RGB it is written as (kept, colours came out ~14%
+  // too saturated), and a format with no profile shows P3 or Adobe RGB
+  // numbers as sRGB, faded. Both are matched to sRGB instead. A picture with
+  // no profile is sRGB already: matched anyway, a 16-bit one came out wrong.
+  // Unreadable here, it fails in the encode, where the error is named.
+  const { space, icc } = await pipeline
+    .metadata()
+    .catch(() => ({ space: undefined, icc: undefined }))
+  if (space === 'cmyk' || (FORMATS[target].noProfile && icc)) {
+    pipeline = pipeline.withIccProfile('srgb')
+  }
 
   return { pipeline }
 }
@@ -560,8 +677,9 @@ export async function encodeToBuffer(
 ): Promise<Buffer> {
   // Every frame, as the conversion keeps them: a size measured from the
   // first frame of an animation is a size nobody will get.
-  const { pipeline } = await pipelineFor(source, target, options, keepsFrames(source, target))
-  return await encodeBuffer(pipeline, target, options, keepsFrames(source, target))
+  const keep = await keepsFrames(source, target)
+  const { pipeline } = await pipelineFor(source, target, options, keep)
+  return await encodeBuffer(pipeline, target, options, keep)
 }
 
 export interface ImageMeasure {
@@ -577,9 +695,13 @@ export interface ImageMeasure {
  * pixels, because "empty" is a question about pixels the probe never reads.
  * An animation is not measured; Trim does not apply to one.
  */
-export async function measureImage(source: ImageInfo): Promise<ImageMeasure> {
+export async function measureImage(
+  source: ImageInfo,
+  /** Measure an animation's first frame: it is all a still output keeps. */
+  opts: { firstFrame?: boolean } = {},
+): Promise<ImageMeasure> {
   const upright = { width: source.width, height: source.height }
-  if (source.frames > 1) return { upright, trimmed: 'animated' }
+  if (source.frames > 1 && !opts.firstFrame) return { upright, trimmed: 'animated' }
   // Sharp trims nothing under 3×3 (it throws): nothing to trim there.
   if (upright.width < 3 || upright.height < 3) return { upright, trimmed: 'nothing' }
 
@@ -709,16 +831,25 @@ async function run(job: Job, onPhase: (progress: Progress) => void): Promise<Res
 
   onPhase({ phase: 'reading' })
   const isAnimated = source.frames > 1
-  const keepFrames = keepsFrames(source, job.target)
+  const keepFrames = await keepsFrames(source, job.target)
 
-  // Rule 4: never drop frames silently.
-  if (isAnimated && !spec.animatable) {
-    warnings.push({
-      code: 'animation-flattened',
-      message:
-        `${displayName(source.path)} has ${source.frames} frames, ` +
-        `and ${spec.label} cannot animate. Only the first frame was converted.`,
-    })
+  // Rule 4: never drop frames, or pages, silently.
+  if (isAnimated && !keepFrames) {
+    warnings.push(
+      FORMATS[source.format].paged
+        ? {
+            code: 'pages-dropped',
+            message: spec.paged
+              ? `${displayName(source.path)} has ${source.frames} pages of different sizes. Only the first page was converted.`
+              : `${displayName(source.path)} has ${source.frames} pages, and ${spec.label} holds one. Only the first page was converted.`,
+          }
+        : {
+            code: 'animation-flattened',
+            message:
+              `${displayName(source.path)} has ${source.frames} frames, ` +
+              `and ${spec.label} cannot animate. Only the first frame was converted.`,
+          },
+    )
   }
 
   // Trim, crop and resize are decided here, once, before anything is
@@ -726,12 +857,16 @@ async function run(job: Job, onPhase: (progress: Progress) => void): Promise<Res
   // crop goes, and the size the pipeline gets.
   let options = job.options
   let outputSize: Size | undefined
-  if (options.rotate && isAnimated) throw animatedRotate(source.path)
+  // A multi-page TIFF is refused as pages, not as an animation. Only where
+  // the frames are kept: into a format of one picture (a preset's JPEG), the
+  // first frame is all there is, and it is cut like any still.
+  const pages = FORMATS[source.format].paged ? source.frames : undefined
+  if (options.rotate && keepFrames) throw animatedRotate(source.path, pages)
   if (options.trim || options.crop || options.resize) {
     let base: Size = { width: source.width, height: source.height }
     if (options.trim && options.crop) throw new Error('a job cannot both trim and crop')
     if (options.crop) {
-      if (isAnimated) throw animatedCrop(source.path)
+      if (keepFrames) throw animatedCrop(source.path, pages)
       const { aspect } = options.crop
       const whole = (b: Box) => b.width === source.width && b.height === source.height
       const largest = largestBox(base, aspect)
@@ -753,8 +888,8 @@ async function run(job: Job, onPhase: (progress: Progress) => void): Promise<Res
       }
     }
     if (options.trim) {
-      if (isAnimated) throw animatedTrim(source.path)
-      const { trimmed } = await measureImage(source)
+      if (keepFrames) throw animatedTrim(source.path, pages)
+      const { trimmed } = await measureImage(source, { firstFrame: isAnimated })
       if (trimmed === 'nothing') {
         if (!options.resize) throw nothingToTrim(source.path)
         warnings.push({
@@ -849,18 +984,12 @@ async function measurer(job: Job): Promise<Measurer | undefined> {
   if (source.kind !== 'image') return undefined
 
   const input = await readOnce(source)
+  const keep = await keepsFrames(source, job.target)
   return {
     ladder: [{}],
     measure: async (options) => {
-      const { pipeline } = await pipelineFor(
-        source,
-        job.target,
-        options,
-        keepsFrames(source, job.target),
-        input,
-      )
-      return (await encodeBuffer(pipeline, job.target, options, keepsFrames(source, job.target)))
-        .length
+      const { pipeline } = await pipelineFor(source, job.target, options, keep, input)
+      return (await encodeBuffer(pipeline, job.target, options, keep)).length
     },
   }
 }

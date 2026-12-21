@@ -10,6 +10,7 @@ import { FORMATS, primaryExtension } from '../../core/formats.js'
 import { uniqueOutputPath } from '../../core/output-path.js'
 import { type Preset, type PresetSteps, passesFor } from '../../core/preset.js'
 import { runPreset } from '../../core/preset-run.js'
+import { keptFormat } from '../../core/resize.js'
 import type { ImageInfo, Result } from '../../core/types.js'
 import { offeredHere } from '../../extensions/catalog.js'
 import type { ExtensionStatus } from '../../extensions/manager.js'
@@ -208,7 +209,7 @@ export function usePresetsOnDone(o: {
       onEvent: (e: PlanEvent) => void,
     ): Promise<Rerun> => {
       if (!original || !output) return { kind: 'failed', message: 'nothing to edit' }
-      const passes = passesFor(s, original.format)
+      const passes = passesFor(s, keptFormat(original))
       const last = passes[passes.length - 1]
       if (last?.kind !== 'encode') return { kind: 'failed', message: 'nothing to do' }
       const name = `${basename(output, extname(output))}${primaryExtension(last.target)}`
@@ -256,7 +257,7 @@ export function usePresetsOnDone(o: {
         if (to === original.path) to = uniqueOutputPath(to)
         await moveInto(file, to)
         if (to !== output) await unlink(output).catch(() => {})
-        const last = passesFor(next, original.format).at(-1)
+        const last = passesFor(next, keptFormat(original)).at(-1)
         const target = last?.kind === 'encode' ? last.target : convert.target
         setResult({
           job: {

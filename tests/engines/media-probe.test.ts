@@ -33,6 +33,16 @@ describe('readProbe', () => {
     })
   })
 
+  it('notes a video whose pictures carry alpha, and only that one', () => {
+    expect(
+      readProbe(probe([video({ codec_name: 'prores', pix_fmt: 'yuva444p10le' })])).video?.alpha,
+    ).toBe(true)
+    expect(readProbe(probe([video({ codec_name: 'qtrle', pix_fmt: 'argb' })])).video?.alpha).toBe(
+      true,
+    )
+    expect(readProbe(probe([video({ pix_fmt: 'yuv420p10le' })])).video?.alpha).toBeUndefined()
+  })
+
   it('reports a portrait phone video upright, from its rotation', () => {
     const facts = readProbe(
       probe([

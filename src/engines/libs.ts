@@ -21,6 +21,43 @@ export function lazy<T>(load: () => Promise<T>): () => Promise<T> {
 
 export const loadSharp = lazy(async () => (await import('sharp')).default)
 export const loadPdfLib = lazy(() => import('pdf-lib'))
+
+/**
+ * pdf-lib's own notes, which it prints with `console.warn` as it reads past a
+ * damaged object or drops XFA form data. It recovers or fails either way, and
+ * Forge says so itself; the notes only put raw parser lines on stderr, and on
+ * top of the app's screen.
+ */
+const PDF_LIB_NOTES = [
+  'Trying to parse invalid object:',
+  'Invalid object ref:',
+  'Removing XFA form data',
+]
+let quieting = 0
+let warn: typeof console.warn = console.warn
+
+/**
+ * Runs `read` with pdf-lib's notes kept off stderr. Only those notes: any
+ * other warning raised meanwhile still prints. Calls may overlap (a batch
+ * reads several PDFs at once); the first one in swaps `console.warn` and the
+ * last one out puts it back.
+ */
+export async function quietPdfLib<T>(read: () => Promise<T>): Promise<T> {
+  if (quieting++ === 0) {
+    warn = console.warn
+    const original = warn
+    console.warn = (...args: unknown[]) => {
+      const first = args[0]
+      if (typeof first === 'string' && PDF_LIB_NOTES.some((n) => first.startsWith(n))) return
+      original(...args)
+    }
+  }
+  try {
+    return await read()
+  } finally {
+    if (--quieting === 0) console.warn = warn
+  }
+}
 export const loadPdfium = lazy(() => import('@hyzyla/pdfium'))
 export const loadMammoth = lazy(async () => (await import('mammoth')).default)
 export const loadWordExtractor = lazy(async () => (await import('word-extractor')).default)

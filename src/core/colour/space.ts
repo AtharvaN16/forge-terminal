@@ -68,6 +68,19 @@ export function inGamut(lab: Lab): boolean {
   return oklabToLinear(lab).every((v) => v >= -1e-4 && v <= 1 + 1e-4)
 }
 
+/**
+ * Into sRGB by giving up chroma, its lightness and hue kept (CSS Color 4's
+ * way). `oklabToRgb` alone clips each channel, which moves both: a near-white
+ * pink, oklch(99% 0.4 30), came out #FF2800.
+ */
+export function fitToSrgb(lab: Lab): Rgb {
+  if (inGamut(lab)) return oklabToRgb(lab)
+  const { L, C: start, h } = toLch(lab)
+  let C = start
+  while (C > 0 && !inGamut(fromLch({ L, C, h }))) C -= 0.002
+  return oklabToRgb(fromLch({ L, C: Math.max(0, C), h }))
+}
+
 export function toLch({ L, a, b }: Lab): Lch {
   return { L, C: Math.hypot(a, b), h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 }
 }

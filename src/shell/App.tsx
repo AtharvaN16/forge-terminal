@@ -61,6 +61,7 @@ import { compressFloor, hasPicture, sizeUnitsFor, soundBytes } from '../core/med
 import { uniqueOutputPath } from '../core/output-path.js'
 import type { Preset } from '../core/preset.js'
 import type { InputFailure } from '../core/resolve.js'
+import { videoResized } from '../core/size.js'
 import { type Suggestion, suggestFormat } from '../core/suggest.js'
 import type { Output } from '../core/transcribe/output.js'
 import { pageSource } from '../core/transcribe/page-source.js'
@@ -6302,6 +6303,7 @@ export function App({
                 mode={mode}
                 aside={`${displayName(source.path)} · ${source.facts.video.width} × ${source.facts.video.height}`}
                 from={source.facts.video}
+                sizeOf={videoResized}
                 percent={resizePercent}
                 // Never bigger than the video is.
                 max={100}
@@ -6365,6 +6367,7 @@ export function App({
                 mode={mode}
                 aside={`${displayName(source.path)} · ${source.facts.video.width} × ${source.facts.video.height}`}
                 from={source.facts.video}
+                sizeOf={videoResized}
                 percent={resizePercent}
                 onSubmit={chooseResize}
                 onCancel={() => setStep('resize')}

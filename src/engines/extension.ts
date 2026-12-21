@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -17,8 +17,9 @@ import {
 import { FORMATS } from '../core/formats.js'
 import type { Job, Progress, Result, Warning } from '../core/types.js'
 import { displayName } from '../utils/display-path.js'
-import { decodeToPng, encode, writeAtomic } from './image.js'
+import { decodeToPng, encodeBytes, matted, writeAtomic } from './image.js'
 import { loadSharp } from './libs.js'
+import { tagPngProfile } from './png-profile.js'
 import type { Engine } from './types.js'
 
 /** The boost runner's own limits, checked here first. */
@@ -89,9 +90,11 @@ async function run(
 
   const warnings: Warning[] = []
   if (source.frames > 1) {
+    // A multi-page TIFF has pages; only an animation has frames.
+    const paged = FORMATS[source.format].paged
     warnings.push({
-      code: 'animation-flattened',
-      message: `${displayName(source.path)} has ${source.frames} frames. Only the first frame was used.`,
+      code: paged ? 'pages-dropped' : 'animation-flattened',
+      message: `${displayName(source.path)} has ${source.frames} ${paged ? 'pages' : 'frames'}. Only the first ${paged ? 'page' : 'frame'} was used.`,
     })
   }
 
@@ -136,11 +139,20 @@ async function run(
     })
 
     const sharp = await loadSharp()
-    let pipeline = sharp(result)
+    // The tools hand back numbers with no profile: the source's goes back on,
+    // so a P3 photo's numbers are not read as sRGB (duller). A target that
+    // holds no profile gets the colours matched to sRGB, as a convert does.
+    const { icc } = await sharp(input).metadata()
+    const made = await readFile(result)
+    let pipeline = sharp(icc ? tagPngProfile(made, icc) : made).keepIccProfile()
+    if (icc && FORMATS[job.target].noProfile) pipeline = pipeline.withIccProfile('srgb')
     // Alpha is flattened only when the target cannot carry it (invariant 5).
     if (!FORMATS[job.target].hasAlpha)
       pipeline = pipeline.flatten({ background: job.options.background })
-    const encoded = await encode(pipeline, job.target, job.options.quality).toBuffer()
+    // A cutout's soft edge (hair) into GIF: matted, not cut jagged.
+    else if (FORMATS[job.target].hardAlpha)
+      pipeline = await matted(pipeline, job.options.background)
+    const encoded = await encodeBytes(pipeline, job.target, job.options.quality)
 
     onPhase({ phase: 'writing' })
     const outputBytes = await writeAtomic(encoded, output)

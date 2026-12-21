@@ -313,3 +313,22 @@ export function langRuns(text: string, hint?: string): LangRun[] {
   if (pending) out.push({ text: pending, kind: 'latin', rtl: false })
   return out
 }
+
+/**
+ * Scripts written with no space between words (Chinese, Japanese, Thai, Lao,
+ * Khmer, Burmese) and the CJK punctuation and full-width forms. Korean is
+ * not one: it spaces its words.
+ */
+const UNSPACED =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\u3000-\u303F\uFF00-\uFFEF]/u
+
+/**
+ * What goes between two lines joined into one paragraph: nothing where
+ * either side is such a script, else a space. A space there split
+ * "ください" into "くだ さい" at the line break.
+ */
+export function lineJoint(before: string, after: string): string {
+  const last = [...before].at(-1) ?? ''
+  const first = [...after][0] ?? ''
+  return UNSPACED.test(last) || UNSPACED.test(first) ? '' : ' '
+}

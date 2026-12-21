@@ -6,6 +6,7 @@ import { SPINNER_FRAMES } from '../../cli/spinner.js'
 import { FORMATS } from '../../core/formats.js'
 import { type Preset, passesFor } from '../../core/preset.js'
 import { runPreset } from '../../core/preset-run.js'
+import { keptFormat } from '../../core/resize.js'
 import type { ImageInfo, Result } from '../../core/types.js'
 import { displayPath } from '../../utils/display-path.js'
 import { blank, HOME_MARGIN, type Row, type Run } from '../home-art.js'
@@ -69,7 +70,7 @@ export function PresetRunScreen({
   height: number
 }) {
   const palette = useTheme()
-  const passes = passesFor(preset.steps, source.format)
+  const passes = passesFor(preset.steps, keptFormat(source))
   const labels = passLabels(passes, source.format)
   const [at, setAt] = useState(0)
   const [startedAt] = useState(() => Date.now())

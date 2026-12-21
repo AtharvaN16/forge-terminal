@@ -3,6 +3,7 @@ import { invalidArguments, unsupportedOperation } from '../core/errors.js'
 import { resolveOutputPath, sameFile, uniqueOutputPath } from '../core/output-path.js'
 import { passesFor } from '../core/preset.js'
 import { runPreset } from '../core/preset-run.js'
+import { keptFormat } from '../core/resize.js'
 import { type InputFailure, resolveInputs } from '../core/resolve.js'
 import type { Result } from '../core/types.js'
 import type { PresetIntent } from './args.js'
@@ -52,7 +53,7 @@ export async function runPresetCommand(
       })
       continue
     }
-    const passes = passesFor(preset.steps, source.format)
+    const passes = passesFor(preset.steps, keptFormat(source))
     const last = passes[passes.length - 1]
     if (last?.kind !== 'encode') continue
     let output = resolveOutputPath({

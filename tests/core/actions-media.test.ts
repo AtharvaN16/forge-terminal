@@ -91,6 +91,20 @@ describe('compress, for video and sound', () => {
     expect(resolve(job.outputs[0] ?? '')).toBe(resolve('/pod/episode-small.m4a'))
   })
 
+  it('reads a quality given to a sound file on the bitrate slider: ignored, every quality wrote one file', () => {
+    const at = (quality: number) =>
+      convert(compressAction.plan([podcast], { mode: 'quality', quality })).options.media?.bitrate
+    expect([at(1), at(20), at(60), at(100)]).toEqual([32, 96, 192, 320])
+    // A bitrate of its own wins; a video's quality is its picture's, left alone.
+    expect(
+      convert(compressAction.plan([podcast], { mode: 'quality', quality: 20, bitrate: 160 }))
+        .options.media?.bitrate,
+    ).toBe(160)
+    expect(
+      convert(compressAction.plan([recording], { mode: 'quality', quality: 20 })).options.media,
+    ).toBeUndefined()
+  })
+
   it('compresses sound by bitrate', () => {
     const slider = compressAction
       .options([podcast], { mode: 'quality' }, DEFAULT_PREFERENCES)

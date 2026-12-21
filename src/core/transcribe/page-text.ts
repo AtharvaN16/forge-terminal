@@ -6,6 +6,7 @@
  * Nothing here rewrites what was read. Pure.
  */
 import { escapeHtml, STYLE } from './output.js'
+import { lineJoint } from './scripts.js'
 
 /** Normalised to the page, origin top-left: x, y, width, height. */
 export type Box = readonly [number, number, number, number]
@@ -153,7 +154,12 @@ function bodyLine(blocks: readonly TextBlock[]): number {
 const STANDS_OUT = 1.2
 const HEADING_MAX = 80
 
-const oneLine = (s: string) => s.replace(/\s*\n\s*/g, ' ').trim()
+/** A block's lines as one, meeting as `lineJoint` says (no space in Japanese). */
+const oneLine = (s: string) =>
+  s
+    .trim()
+    .split(/\s*\n\s*/)
+    .reduce((all, next) => (all === '' ? next : all + lineJoint(all, next) + next), '')
 
 function piece(b: ReadBlock, body: number, alone: boolean): Piece {
   if (b.kind === 'list')

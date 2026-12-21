@@ -1,8 +1,17 @@
-import { readFile, stat } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { readFile, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { heicDecoderUnavailable } from '../core/errors.js'
 import type { FormatId } from '../core/types.js'
 import { decodeHeic, heicDecodable } from './heic.js'
+import { loadSharp } from './libs.js'
 import { decodeRaw } from './raw.js'
+
+const run = promisify(execFile)
 
 /**
  * What Sharp opens for an image at `path`: the file itself, or — for the two
@@ -18,8 +27,55 @@ import { decodeRaw } from './raw.js'
  * leaves a portrait photo on its side.
  */
 export async function decodedInput(path: string, format: FormatId): Promise<string | Buffer> {
-  if (format !== 'heic' && format !== 'raw') return path
-  return cachedDecode(path, format)
+  if (format === 'heic' || format === 'raw') return cachedDecode(path, format)
+  if (await appleMatchesCmyk(path, format)) {
+    // ColorSync failed (a profile it refused): libvips's own match, as before.
+    return cachedDecode(path, 'cmyk').catch(() => path)
+  }
+  return path
+}
+
+const SRGB = '/System/Library/ColorSync/Profiles/sRGB Profile.icc'
+
+/**
+ * A CMYK photo on a Mac is matched to sRGB by ColorSync (`sips`), not
+ * libvips. libvips matches without black point compensation, which ColorSync
+ * (Preview) and Photoshop both use: a print profile's shadows came out up to
+ * 27 levels darker than Preview shows them (ΔE about 4 to 5 over the whole
+ * picture, measured on a "Chemical proof" CMYK). Sharp has no setting for it.
+ * One page only: sips reads the first of a multi-page TIFF. Elsewhere,
+ * libvips as before.
+ */
+async function appleMatchesCmyk(path: string, format: FormatId): Promise<boolean> {
+  if (process.platform !== 'darwin' || (format !== 'jpeg' && format !== 'tiff')) return false
+  if (!existsSync(SRGB)) return false
+  const { size, mtimeMs } = await stat(path).catch(() => ({ size: -1, mtimeMs: -1 }))
+  const known = spaces.get(path)
+  if (known && known.size === size && known.mtimeMs === mtimeMs) return known.cmyk
+  const sharp = await loadSharp()
+  const meta = await sharp(path)
+    .metadata()
+    .catch(() => undefined)
+  const cmyk = meta?.space === 'cmyk' && (meta.pages ?? 1) === 1
+  spaces.set(path, { size, mtimeMs, cmyk })
+  if (spaces.size > 64) spaces.delete(spaces.keys().next().value as string)
+  return cmyk
+}
+
+/** Whether a JPEG or TIFF is a one-page CMYK, by path, as it was when read. */
+const spaces = new Map<string, { size: number; mtimeMs: number; cmyk: boolean }>()
+
+/** A CMYK picture matched to sRGB by ColorSync, as a PNG; EXIF orientation is kept as EXIF. */
+async function matchCmyk(path: string): Promise<Buffer> {
+  const out = join(tmpdir(), `forge-cmyk-${randomBytes(8).toString('hex')}.png`)
+  try {
+    await run('/usr/bin/sips', ['-s', 'format', 'png', '--matchTo', SRGB, path, '--out', out], {
+      timeout: 120_000,
+    })
+    return await readFile(out)
+  } finally {
+    await rm(out, { force: true }).catch(() => {})
+  }
 }
 
 /**
@@ -70,7 +126,7 @@ const cache = new Map<string, Entry>()
  * steps asking at once share one decode. A failure is not kept: a decoder
  * that was missing can be installed, and the next ask should try again.
  */
-async function cachedDecode(path: string, format: 'heic' | 'raw'): Promise<Buffer> {
+async function cachedDecode(path: string, format: 'heic' | 'raw' | 'cmyk'): Promise<Buffer> {
   const { size, mtimeMs } = await stat(path)
   touched()
   const key = `${format}\0${path}`
@@ -105,7 +161,8 @@ function evict(): void {
   }
 }
 
-async function decode(path: string, format: 'heic' | 'raw'): Promise<Buffer> {
+async function decode(path: string, format: 'heic' | 'raw' | 'cmyk'): Promise<Buffer> {
+  if (format === 'cmyk') return matchCmyk(path)
   if (format === 'heic' && !(await heicDecodable())) throw heicDecoderUnavailable(path)
   const decoded = format === 'heic' ? await decodeHeic(path) : await decodeRaw(path)
   try {
@@ -118,6 +175,7 @@ async function decode(path: string, format: 'heic' | 'raw'): Promise<Buffer> {
 /** Only for tests: forgets every decode. */
 export function clearDecodedCacheForTests(): void {
   cache.clear()
+  spaces.clear()
   clearTimeout(idle)
 }
 

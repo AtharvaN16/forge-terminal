@@ -1,5 +1,5 @@
 import { invalidArguments } from '../errors.js'
-import { fromLch, inGamut, oklabToRgb, type Rgb, rgbToOklab, toHex, toLch } from './space.js'
+import { fitToSrgb, fromLch, type Rgb, rgbToOklab, toHex, toLch } from './space.js'
 
 /**
  * A tonal scale with the reference always at 500 (colour spec §2.3, §4.4).
@@ -199,8 +199,7 @@ export function scale(ref: Rgb, spec: StepSpec = DEFAULT_STEPS): Step[] {
       C = C0 * 0.55 * (1 - 0.4 * t)
     }
     if (grey) C = 0
-    while (C > 0 && !inGamut(fromLch({ L, C, h }))) C -= 0.002
-    const rgb = oklabToRgb(fromLch({ L, C: Math.max(0, C), h }))
+    const rgb = fitToSrgb(fromLch({ L, C, h }))
     return { step, at: place, rgb, hex: toHex(rgb), reference: false }
   })
 }

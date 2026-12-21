@@ -1,5 +1,6 @@
-import { encoderMissing } from '../core/errors.js'
+import { encoderMissing, losslessBitrate } from '../core/errors.js'
 import { FORMATS } from '../core/formats.js'
+import { videoResized } from '../core/size.js'
 import type { ConvertOptions, FormatId, MediaFacts } from '../core/types.js'
 import { planSize } from './media-size.js'
 
@@ -25,6 +26,12 @@ export interface EncodeInput {
   os?: NodeJS.Platform
   /** Where a two-pass encode keeps its first pass's notes. */
   passlog: string
+  /**
+   * The source's format. An AVI's picture is copied only into an AVI: AVI
+   * keeps no display times, and a stream with B-frames copied out of it
+   * plays its frames out of order.
+   */
+  from?: FormatId
   /**
    * The encoders and filters this ffmpeg was built with. Absent: assume
    * everything (Homebrew's has it all); a lean build is planned around, and
@@ -104,10 +111,15 @@ const MUXER: Partial<Record<FormatId, string>> = {
   ogg: 'ogg',
 }
 
-/** The video codecs a container takes as they are. */
+/**
+ * The video codecs a container takes as they are. MPEG-4 part 2 (Xvid, DivX)
+ * is not copied into MP4 or MOV: Apple's players decode only its Simple
+ * Profile, and an AVI's Advanced Simple stream (B-frames, quarter-pixel)
+ * comes out as blocks of smeared colour. It is encoded to H.264 instead.
+ */
 const VIDEO_FITS: Partial<Record<FormatId, readonly string[]>> = {
-  mp4: ['h264', 'hevc', 'mpeg4', 'av1'],
-  mov: ['h264', 'hevc', 'mpeg4', 'prores', 'av1'],
+  mp4: ['h264', 'hevc', 'av1'],
+  mov: ['h264', 'hevc', 'prores', 'av1'],
   mkv: ['h264', 'hevc', 'mpeg4', 'vp8', 'vp9', 'av1'],
   hevc: ['hevc'],
   webm: ['vp8', 'vp9', 'av1'],
@@ -311,6 +323,20 @@ function atempo(speed: number): string[] {
   return out
 }
 
+/** The targets whose copied HEVC is tagged hvc1, the tag Apple's players take. */
+const HVC1_TARGETS: readonly FormatId[] = ['mp4', 'mov', 'hevc']
+/** Sound codecs that keep every sample: PCM, ALAC, FLAC. */
+const LOSSLESS_SOUND = /^(pcm_|alac$|flac$)/
+
+/** Sound encoders that write every channel; the others write stereo at most. */
+const KEEPS_CHANNELS: readonly string[] = ['aac', 'aac_at', 'libopus', 'libvorbis']
+
+/**
+ * The layouts libopus takes (Vorbis's). A film's 5.1 is usually 5.1(side),
+ * which it refuses: aformat turns it into the nearest one it takes.
+ */
+const OPUS_LAYOUTS = 'aformat=channel_layouts=mono|stereo|3.0|quad|5.0|5.1|6.1|7.1'
+
 const GIF_WIDTH = 800
 const GIF_FPS = 15
 const SOUND_FLOOR_KBPS = 32
@@ -325,6 +351,9 @@ export function planEncode(job: EncodeInput): EncodePlan {
   const compress = options.compress !== undefined
   const darwin = platform === 'darwin'
   const can = (name: string) => job.has === undefined || job.has.has(name)
+  if (m.bitrate !== undefined && FORMATS[target].media === 'sound' && !FORMATS[target].lossy) {
+    throw losslessBitrate(target)
+  }
   const missing = (what: Missing) => encoderMissing(target, what, job.os ?? platform)
 
   const start = m.cut?.start ?? 0
@@ -364,21 +393,29 @@ export function planEncode(job: EncodeInput): EncodePlan {
   }
 
   // ---- the picture
+  /**
+   * HEVC, which keeps HDR: asked for, or an HDR video (an iPhone's) kept in
+   * its own MP4 or MOV, by compress or an edit. Made H.264 there, it was
+   * tone-mapped to SDR and lost the look nobody asked to change.
+   */
+  const hevcOut =
+    target === 'hevc' || (v?.hdr === true && job.from === target && HVC1_TARGETS.includes(target))
   const vf: string[] = []
   if (wantVideo && v) {
     // Tone-mapping needs zscale; a build without it writes HDR's colours as they are.
-    if (v.hdr && target !== 'hevc' && can('zscale')) vf.push(TONEMAP)
+    if (v.hdr && !hevcOut && can('zscale')) vf.push(TONEMAP)
     if (options.crop?.box) {
       const b = options.crop.box
       vf.push(`crop=${even(b.width)}:${even(b.height)}:${b.left}:${b.top}`)
     }
     if (fitted) vf.push(`scale=${fitted.width}:${fitted.height}`)
     else if (options.resize) {
-      const r = options.resize
-      // Never bigger than the video is: a side asked over its own is its own.
-      if ('width' in r) vf.push(`scale=trunc(min(${even(r.width)}\\,iw)/2)*2:-2`)
-      else if ('height' in r) vf.push(`scale=-2:trunc(min(${even(r.height)}\\,ih)/2)*2`)
-      else vf.push(`scale=trunc(iw*${r.percent / 100}/2)*2:-2`)
+      // Of the upright picture, after any crop; never bigger than it is. The
+      // same numbers the file's name gives.
+      const b = options.crop?.box
+      const from = b ? { width: even(b.width), height: even(b.height) } : v
+      const size = videoResized(from, options.resize)
+      vf.push(`scale=${size.width}:${size.height}`)
     }
     // After the crop and resize, which are of the upright picture.
     if (options.rotate)
@@ -405,14 +442,31 @@ export function planEncode(job: EncodeInput): EncodePlan {
     fps === undefined &&
     !compress &&
     m.targetBytes === undefined &&
+    (job.from !== 'avi' || target === 'avi') &&
     (VIDEO_FITS[target] ?? []).includes(v.codec)
+
+  /**
+   * An edit (a crop, a speed) of a ProRes MOV stays ProRes, its alpha kept.
+   * Made H.264, a 4444's transparency was lost, and the master with it. A
+   * compress still makes it H.264: smaller is what it is for.
+   */
+  const proresOut =
+    !compress &&
+    videoKbps === undefined &&
+    v?.codec === 'prores' &&
+    target === 'mov' &&
+    can('prores_ks')
 
   const videoArgs: string[] = []
   /** The encoder chosen keeps notes for a second pass (x264, VP9): a size is then two passes. */
   let twoPassable = false
   if (!wantVideo) videoArgs.push('-vn')
-  else if (copyVideo) videoArgs.push('-c:v', 'copy')
-  else {
+  else if (copyVideo) {
+    videoArgs.push('-c:v', 'copy')
+    // Copied HEVC keeps its own tag, often hev1 (MKV rips, Android), which
+    // Apple's players refuse to open. hvc1 is the one they take.
+    if (v?.codec === 'hevc' && HVC1_TARGETS.includes(target)) videoArgs.push('-tag:v', 'hvc1')
+  } else {
     if (vf.length) videoArgs.push('-vf', vf.join(','))
     if (gif) videoArgs.push('-c:v', 'gif', '-loop', '0')
     else if (target === 'webm') {
@@ -422,14 +476,20 @@ export function planEncode(job: EncodeInput): EncodePlan {
       videoArgs.push('-c:v', 'libvpx-vp9', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '4')
       // A GIF's frames are RGB with alpha: left to choose, ffmpeg 9 picks
       // gbrap, which VP9 refuses without -strict. yuva420p keeps the
-      // transparency, as ffmpeg 7 chose itself.
-      if (v?.codec === 'gif') videoArgs.push('-pix_fmt', 'yuva420p')
+      // transparency, as ffmpeg 7 chose itself. A video with alpha (ProRes
+      // 4444) keeps it the same way: left to choose, ffmpeg dropped it.
+      if (v?.codec === 'gif' || v?.alpha) videoArgs.push('-pix_fmt', 'yuva420p')
       if (videoKbps !== undefined) videoArgs.push('-b:v', `${videoKbps}k`)
       else {
         const crf = compress ? vp9CrfOf(options.quality ?? 60) : 33
         videoArgs.push('-crf', String(crf), '-b:v', '0')
       }
-    } else if (target === 'hevc') {
+    } else if (proresOut && v) {
+      // An editing master stays one. 4444 is the profile that carries alpha.
+      videoArgs.push('-c:v', 'prores_ks', '-vendor', 'apl0')
+      if (v.alpha) videoArgs.push('-profile:v', '4444', '-pix_fmt', 'yuva444p10le')
+      else videoArgs.push('-profile:v', 'hq', '-pix_fmt', 'yuv422p10le')
+    } else if (hevcOut) {
       // libx265, else Apple's on a Mac. No software fallback: Media
       // Foundation's HEVC needs Windows' paid extension or a GPU.
       const x265 = can('libx265')
@@ -507,9 +567,12 @@ export function planEncode(job: EncodeInput): EncodePlan {
     if (fps !== undefined) videoArgs.push('-r', String(fps))
     // AVI holds one frame rate: passed through, a sped-up clip puts two frames
     // in one slot, which ffmpeg's own MPEG-4 refuses. Held to the rate, the
-    // extra frame is dropped.
-    else if (target === 'avi') videoArgs.push('-fps_mode', 'cfr')
-    else if (!gif) videoArgs.push('-fps_mode', 'passthrough')
+    // extra frame is dropped. The rate is the source's: a speed's timestamps
+    // leave ffmpeg none, and its own 25 dropped and doubled frames unevenly.
+    else if (target === 'avi') {
+      videoArgs.push('-fps_mode', 'cfr')
+      if (speed !== 1 && v?.fps) videoArgs.push('-r', String(v.fps))
+    } else if (!gif) videoArgs.push('-fps_mode', 'passthrough')
   }
 
   // ---- the sound
@@ -526,17 +589,37 @@ export function planEncode(job: EncodeInput): EncodePlan {
     af.length === 0 &&
     kbps === undefined &&
     !(compress && soundOut) &&
+    // A video's lossless sound (a ProRes export's PCM) was copied by
+    // compress, and stayed most of the file: 1.7 of a 2.1 MB clip.
+    !(compress && LOSSLESS_SOUND.test(a.codec)) &&
+    // A cut FLAC, copied, kept its source's STREAMINFO: players showed 6 s for 2.
+    !(m.cut && target === 'flac') &&
     (AUDIO_FITS[target] ?? []).includes(a.codec)
+  // An edit that has to encode the sound (a speed, a level) keeps a lossless
+  // one lossless, in its own codec: an ALAC M4A became AAC.
+  const keptLossless: AudioPick | undefined =
+    !compress &&
+    kbps === undefined &&
+    a !== undefined &&
+    LOSSLESS_SOUND.test(a.codec) &&
+    (AUDIO_FITS[target] ?? []).includes(a.codec) &&
+    can(a.codec)
+      ? { encoder: a.codec }
+      : undefined
 
   const audioArgs: string[] = []
   if (!wantAudio) audioArgs.push('-an')
   else if (copyAudio) audioArgs.push('-c:a', 'copy')
   else {
-    if (af.length) audioArgs.push('-af', af.join(','))
-    const enc = audioEncoder(target, platform, can, a?.bits)
+    const enc = keptLossless ?? audioEncoder(target, platform, can, a?.bits)
     if ('codec' in enc) throw missing(enc)
+    const channels = a?.channels ?? 2
+    const surround = channels > 2 && KEEPS_CHANNELS.includes(enc.encoder)
+    const filters = [...af, ...(surround && enc.encoder === 'libopus' ? [OPUS_LAYOUTS] : [])]
+    if (filters.length) audioArgs.push('-af', filters.join(','))
     audioArgs.push('-c:a', enc.encoder)
-    const rate = kbps ?? enc.kbps
+    // A default bitrate is a stereo pair's: surround gets that much per pair.
+    const rate = kbps ?? (surround && enc.kbps ? Math.round((enc.kbps * channels) / 2) : enc.kbps)
     if (rate !== undefined && enc.kbps !== undefined) audioArgs.push('-b:a', `${rate}k`)
     if (enc.args) audioArgs.push(...enc.args)
     if (

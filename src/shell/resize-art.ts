@@ -7,10 +7,14 @@ import {
   type Size,
   sizeOverLimit,
 } from '../core/resize.js'
+import type { ResizeSpec } from '../core/types.js'
 import { blank, HOME_MARGIN, type Row, type Run, width as widthOf } from './home-art.js'
 import { keyIsDown } from './pressed-key.js'
 import { endsRow, SLIDER_WIDTH, sliderRow } from './quality-art.js'
 import { modeColours, type Palette, type ShellMode } from './theme.js'
+
+/** The size a resize gives: an image's (`resizedSize`) or a video's, even (`videoResized`). */
+export type SizeOf = (from: Size, spec: ResizeSpec) => Size
 
 /**
  * Resize (spec 2026-10-12, mockups/resize-2026-10.html, tab "★ Resize
@@ -92,18 +96,21 @@ export function resizeResultRows({
   palette,
   from,
   percent,
+  sizeOf = resizedSize,
 }: {
   palette: Palette
   /** The size the percent is of; several images have no one size, so no line says one. */
   from: Size | undefined
   percent: number
+  /** How a size is worked out: a video's sides are even (`videoResized`). */
+  sizeOf?: SizeOf
 }): Row[] {
   const rows: Row[] = from
     ? [
         [
           blank(HOME_MARGIN),
           run(percent === 100 ? 'same size · ' : 'becomes ', palette.dim),
-          run(dims(resizedSize(from, { percent })), palette.fg, undefined, true),
+          run(dims(sizeOf(from, { percent })), palette.fg, undefined, true),
         ],
       ]
     : []
@@ -174,10 +181,12 @@ export function exactPairRows({
 }
 
 /** The pair's other side when the width is typed: the shape kept. */
-export const exactFromWidth = (from: Size, width: number): Size => resizedSize(from, { width })
+export const exactFromWidth = (from: Size, width: number, sizeOf: SizeOf = resizedSize): Size =>
+  sizeOf(from, { width })
 
 /** The pair's other side when the height is typed. */
-export const exactFromHeight = (from: Size, height: number): Size => resizedSize(from, { height })
+export const exactFromHeight = (from: Size, height: number, sizeOf: SizeOf = resizedSize): Size =>
+  sizeOf(from, { height })
 
 /** Why `size` cannot be written, in the pair's words; undefined when it can. */
 export function overLimit(size: Size): string | undefined {

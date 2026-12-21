@@ -430,6 +430,18 @@ export function unsupportedCompress(source: SourceInfo, target?: FormatId): Forg
     })
   }
 
+  // HEIC and RAW are lossy, but Forge reads them and never writes them, so a
+  // smaller one cannot be made. "Lossless" would be false for both.
+  if (source.kind === 'image' && FORMATS[source.format].lossy) {
+    return new ForgeError({
+      code: 'unsupported-compress',
+      title: 'Cannot compress this format',
+      detail: `Forge can read ${FORMATS[source.format].label} but cannot write it, so ${name} cannot be made smaller as ${FORMATS[source.format].label}.`,
+      hint: `Make it a smaller JPEG instead: forge ${name} --to jpeg --quality 80`,
+      shellHint: 'Use /convert to make it a JPEG instead.',
+    })
+  }
+
   return new ForgeError({
     code: 'unsupported-compress',
     title: 'Nothing to compress',
@@ -500,6 +512,17 @@ export function targetUnreachable(
   })
 }
 
+/** A silent video asked for as sound: "is an MOV video" did not say why not. */
+function silentToSound(source: SourceInfo, requested: string): boolean {
+  const target = (FORMATS as Record<string, { media?: string } | undefined>)[requested]
+  return (
+    source.kind === 'media' &&
+    source.facts?.audio === undefined &&
+    source.facts?.video !== undefined &&
+    target?.media === 'sound'
+  )
+}
+
 export function unsupportedTarget(
   source: SourceInfo,
   requested: string,
@@ -508,7 +531,9 @@ export function unsupportedTarget(
   return new ForgeError({
     code: 'unsupported-target',
     title: `Cannot convert ${displayName(source.path)} to ${requested}`,
-    detail: `${displayName(source.path)} is ${withArticle(FORMATS[source.format].label)} ${kindWord(source)}.`,
+    detail: silentToSound(source, requested)
+      ? `${displayName(source.path)} is a video with no sound, so there is none to save.`
+      : `${displayName(source.path)} is ${withArticle(FORMATS[source.format].label)} ${kindWord(source)}.`,
     hint: `Available: ${available.join(', ')}`,
   })
 }
@@ -1193,6 +1218,20 @@ export function alreadySmallEnough(path: string, bytes: number, target: number):
   })
 }
 
+/**
+ * `--bitrate` for a WAV, AIFF or FLAC: they keep every sample, so there is no
+ * bitrate to choose. Written anyway, the file was a copy named `-96k`.
+ */
+export function losslessBitrate(target: FormatId): ForgeError {
+  const label = FORMATS[target].label
+  return new ForgeError({
+    code: 'unsupported-operation',
+    title: `Cannot set a bitrate for ${label}`,
+    detail: `${label} keeps every sample, so it has no bitrate to choose.`,
+    hint: 'Choose a smaller format with it, such as M4A:  --to m4a --bitrate 96k',
+  })
+}
+
 export function nothingToTrim(path: string): ForgeError {
   return new ForgeError({
     code: 'nothing-to-trim',
@@ -1202,12 +1241,29 @@ export function nothingToTrim(path: string): ForgeError {
   })
 }
 
-export function animatedTrim(path: string): ForgeError {
+/**
+ * Trim, crop and rotate work on one picture. `pages` is set for a file of
+ * pages (a multi-page TIFF), which is not an animation and is not called one.
+ */
+function onePictureOnly(
+  code: ErrorCode,
+  verb: string,
+  doing: string,
+  path: string,
+  pages?: number,
+): ForgeError {
+  const name = displayName(path)
   return new ForgeError({
-    code: 'animated-trim',
-    title: 'Cannot trim an animation',
-    detail: `${displayName(path)} is animated; trimming works on still images.`,
+    code,
+    title: pages ? `Cannot ${verb} a file of ${pages} pages` : `Cannot ${verb} an animation`,
+    detail: pages
+      ? `${name} has ${pages} pages; ${doing} works on single images.`
+      : `${name} is animated; ${doing} works on still images.`,
   })
+}
+
+export function animatedTrim(path: string, pages?: number): ForgeError {
+  return onePictureOnly('animated-trim', 'trim', 'trimming', path, pages)
 }
 
 /** `shape` is the label, `1:1`: the image already has it, so a crop would cut nothing. */
@@ -1220,20 +1276,12 @@ export function nothingToCrop(path: string, shape: string): ForgeError {
   })
 }
 
-export function animatedCrop(path: string): ForgeError {
-  return new ForgeError({
-    code: 'animated-crop',
-    title: 'Cannot crop an animation',
-    detail: `${displayName(path)} is animated; cropping works on still images.`,
-  })
+export function animatedCrop(path: string, pages?: number): ForgeError {
+  return onePictureOnly('animated-crop', 'crop', 'cropping', path, pages)
 }
 
-export function animatedRotate(path: string): ForgeError {
-  return new ForgeError({
-    code: 'animated-rotate',
-    title: 'Cannot rotate an animation',
-    detail: `${displayName(path)} is animated; rotating works on still images.`,
-  })
+export function animatedRotate(path: string, pages?: number): ForgeError {
+  return onePictureOnly('animated-rotate', 'rotate', 'rotating', path, pages)
 }
 
 /**

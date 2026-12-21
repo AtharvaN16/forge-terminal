@@ -1,7 +1,7 @@
 import { cropSuffix, largestBox } from '../crop.js'
 import { type DebandLevelId, debandSuffix, isDebandLevel } from '../deband.js'
 import { canDither, ditherSuffix, ditherTarget, isDitherColours } from '../dither.js'
-import { FORMATS } from '../formats.js'
+import { FORMATS, severalPicturesReason } from '../formats.js'
 import { placeOutput, suffixedImagePath } from '../output-path.js'
 import { keptFormat, resizedSize, sizeSuffix, specSuffix } from '../resize.js'
 import { isTurn, turnSuffix } from '../turn.js'
@@ -145,7 +145,11 @@ function actionFor(
       imagesOnly(sources)?.every((s) =>
         id === 'resize' ? true : id === 'dither' ? canDither(s) : s.frames <= 1,
       ) === true,
-    unavailable: (sources) => (imagesOnly(sources) ? 'animated' : 'images only'),
+    unavailable: (sources) => {
+      const images = imagesOnly(sources)
+      const several = images?.find((s) => s.frames > 1)
+      return images ? (several ? severalPicturesReason(several) : 'animated') : 'images only'
+    },
     // The shell asks its own questions (the slider, the exact-size pair).
     options: (): OptionSpec[] => [],
     plan(sources, values): Job[] {

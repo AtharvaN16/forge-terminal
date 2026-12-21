@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { planEdit, turnAction } from '../../src/core/actions/resize.js'
-import { resizedSize, sizeOverLimit } from '../../src/core/resize.js'
+import { resizedSize, sizeOverLimit, videoResized } from '../../src/core/resize.js'
 import type { ImageInfo } from '../../src/core/types.js'
 
 const img = (over: Partial<ImageInfo> = {}): ImageInfo => ({
@@ -106,5 +106,31 @@ describe('rotate', () => {
   it('plans nothing without a turn, and does not apply to an animation', () => {
     expect(turnAction.plan([img()], {})).toEqual([])
     expect(turnAction.appliesTo([img({ frames: 3, format: 'gif' })])).toBe(false)
+  })
+})
+
+describe("a video's resized size", () => {
+  it('is even on both sides, the other side to the nearest even, as ffmpeg makes it', () => {
+    expect(videoResized({ width: 640, height: 360 }, { width: 200 })).toEqual({
+      width: 200,
+      height: 112,
+    })
+    expect(videoResized({ width: 360, height: 640 }, { width: 200 })).toEqual({
+      width: 200,
+      height: 356,
+    })
+    expect(videoResized({ width: 640, height: 360 }, { height: 101 })).toEqual({
+      width: 178,
+      height: 100,
+    })
+    expect(videoResized({ width: 1918, height: 1080 }, { percent: 50 })).toEqual({
+      width: 958,
+      height: 540,
+    })
+    // Never bigger than the video is.
+    expect(videoResized({ width: 640, height: 360 }, { width: 4000 })).toEqual({
+      width: 640,
+      height: 360,
+    })
   })
 })

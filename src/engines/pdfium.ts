@@ -4,7 +4,7 @@ import { writeAtomic } from '../core/atomic.js'
 import { encryptedSource } from '../core/errors.js'
 import type { LayerChar, LayerPage } from '../core/transcribe/text-layer.js'
 import type { FormatId, Job, Progress, Result, SourceInfo } from '../core/types.js'
-import { encode } from './image.js'
+import { encodeBytes } from './image.js'
 import { loadPdfium, loadSharp } from './libs.js'
 import type { Engine } from './types.js'
 
@@ -287,7 +287,7 @@ export const pdfiumEngine: Engine = {
           const image = sharp(bitmap.data, {
             raw: { width: bitmap.width, height: bitmap.height, channels: 4 },
           }).flatten({ background: job.options.background })
-          const bytes = await encode(image, job.target, job.options.quality).toBuffer()
+          const bytes = await encodeBytes(image, job.target, job.options.quality)
 
           // The arity guard above proves this index is in range, but
           // TypeScript can't carry that fact through a runtime-computed

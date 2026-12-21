@@ -174,6 +174,8 @@ describe('the Rotate row', () => {
   it('is dimmed for an animation, which cannot be rotated', () => {
     const gif = { ...image(400, 300, 'gif'), frames: 12 } as ImageInfo
     expect(editRow(gif, 'rotate')?.tooLarge).toBe('animated')
+    const tiff = { ...image(400, 300, 'tiff'), frames: 3 } as ImageInfo
+    expect(editRow(tiff, 'rotate')?.tooLarge).toBe('multi-page')
     expect(editRow(image(400, 300), 'rotate')?.tooLarge).toBeUndefined()
   })
 })

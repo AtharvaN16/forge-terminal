@@ -14,6 +14,7 @@ interface Stream {
   avg_frame_rate?: string
   r_frame_rate?: string
   color_transfer?: string
+  pix_fmt?: string
   channels?: number
   sample_rate?: string
   bits_per_sample?: number
@@ -43,6 +44,9 @@ function rotationOf(s: Stream): number {
   return (((Math.round(deg / 90) * 90) % 360) + 360) % 360
 }
 
+/** Pixel formats with an alpha plane: yuva444p10le, rgba, argb, gbrap, ya8 … */
+const ALPHA_PIXELS = /^(yuva|rgba|bgra|argb|abgr|gbrap|ya\d)/
+
 export function readProbe(json: unknown): MediaFacts {
   const p = json as Probe
   const streams = p.streams ?? []
@@ -64,6 +68,7 @@ export function readProbe(json: unknown): MediaFacts {
       rotation,
       hdr: v.color_transfer === 'arib-std-b67' || v.color_transfer === 'smpte2084',
     }
+    if (ALPHA_PIXELS.test(v.pix_fmt ?? '')) facts.video.alpha = true
   }
   if (a) {
     facts.audio = {

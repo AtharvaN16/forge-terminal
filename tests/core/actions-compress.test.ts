@@ -35,6 +35,11 @@ describe('compress action', () => {
     expect(compressAction.appliesTo([source({ format: 'tiff' })])).toBe(false)
   })
 
+  it('does not apply to a HEIC or RAW photo: Forge reads them and cannot write them', () => {
+    expect(compressAction.appliesTo([source({ format: 'heic' })])).toBe(false)
+    expect(compressAction.appliesTo([source({ format: 'raw' })])).toBe(false)
+  })
+
   it('asks how to compress before anything else', () => {
     const first = compressAction.options([source()], {}, DEFAULT_PREFERENCES)[0]
     expect(first?.id).toBe('mode')

@@ -18,7 +18,7 @@ import {
   boostOverLimit,
   boostScales,
 } from '../core/extension-targets.js'
-import { FORMATS } from '../core/formats.js'
+import { FORMATS, severalPicturesReason } from '../core/formats.js'
 import { extractTarget, hasPicture } from '../core/media.js'
 import { keptFormat } from '../core/resize.js'
 import { clockOf } from '../core/timecode.js'
@@ -135,7 +135,7 @@ function trimRow(source: ImageInfo, measure: ImageMeasure | undefined): EditRow 
       long: 'Plain borders come off. Nothing else in the picture changes.',
     },
     ...(trimmed === 'nothing' ? { tooLarge: 'no empty edges' } : {}),
-    ...(trimmed === 'animated' ? { tooLarge: 'animated' } : {}),
+    ...(trimmed === 'animated' ? { tooLarge: severalPicturesReason(source) } : {}),
     verb: trimAction.verb,
   }
 }
@@ -260,7 +260,7 @@ function debandRow(source: ImageInfo, kept: FormatId, asJpeg: string): EditRow {
       short: 'Smooths out stripes.',
       long: 'Stripes in smooth shading are blended back into a gradient. Edges stay sharp; stronger levels also smooth away fine grain.',
     },
-    ...(source.frames > 1 ? { tooLarge: 'animated' } : {}),
+    ...(source.frames > 1 ? { tooLarge: severalPicturesReason(source) } : {}),
     verb: debandAction.verb,
   }
 }
@@ -287,7 +287,7 @@ function ditherRow(source: ImageInfo): EditRow {
       short: 'Fewer colours, scattered.',
       long: 'The colours are cut down and the missing ones are drawn as dots, so it still reads as the picture.',
     },
-    ...(canDither(source) ? {} : { tooLarge: 'animated' }),
+    ...(canDither(source) ? {} : { tooLarge: severalPicturesReason(source) }),
     verb: ditherAction.verb,
   }
 }
@@ -329,7 +329,9 @@ function rotateRow(source: ImageInfo | MediaInfo, asJpeg = ''): EditRow {
           ? 'The picture is turned and nothing else changes.'
           : 'The picture is turned, so it is encoded again. The sound is copied.',
     },
-    ...(source.kind === 'image' && source.frames > 1 ? { tooLarge: 'animated' } : {}),
+    ...(source.kind === 'image' && source.frames > 1
+      ? { tooLarge: severalPicturesReason(source) }
+      : {}),
     verb: turnAction.verb,
   }
 }
@@ -555,7 +557,7 @@ function cropRow(source: ImageInfo, asJpeg: string): EditRow {
       long: 'Cuts it to a new shape around the subject. You see the crop next and can move it.',
     },
     ...((source.frames ?? 1) > 1
-      ? { tooLarge: 'animated' }
+      ? { tooLarge: severalPicturesReason(source) }
       : shapes.length === 0
         ? { tooLarge: 'no shape to cut' }
         : {}),

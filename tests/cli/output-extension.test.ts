@@ -2,6 +2,7 @@
 // refused (04-edit #2, 08-breaker #8). And --boost keeps a JPEG a JPEG, as the
 // shell's Boost row does (04-edit #3).
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -135,6 +136,30 @@ describe('-o naming a media edit’s format', () => {
       const out = await forge(clip, '--cut', '0:00-0:01', '-o', `${clip}-cut.mp4`)
       expect(out.stderr).toEqual([])
       expect(out.exitCode).toBe(0)
+    },
+    30_000,
+  )
+
+  it.skipIf(!ffmpegHere)(
+    'compressing an AVI to -o x.avi writes an AVI, not an MP4 under an AVI name',
+    async () => {
+      const clip = await makeClip({ seconds: 2, ext: 'avi' })
+      const out = await forge(clip, '-q', '40', '-o', `${clip}-small.avi`)
+      expect(out.exitCode).toBe(0)
+      const head = (await readFile(`${clip}-small.avi`)).subarray(0, 12).toString('latin1')
+      expect(head.startsWith('RIFF') && head.endsWith('AVI ')).toBe(true)
+    },
+    30_000,
+  )
+
+  it.skipIf(!ffmpegHere)(
+    'compressing a WAV to -o x.wav is refused: a WAV cannot be smaller as a WAV',
+    async () => {
+      const wav = await makeClip({ seconds: 1, soundOnly: true })
+      const out = await forge(wav, '-q', '40', '-o', `${wav}-small.wav`)
+      expect(out.exitCode).not.toBe(0)
+      expect(out.stderr.join('\n')).toContain('lossless')
+      expect(existsSync(`${wav}-small.wav`)).toBe(false)
     },
     30_000,
   )

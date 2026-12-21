@@ -104,6 +104,20 @@ export async function makeNoisyOrientedJpeg(
  * Sharp only treats raw input as multi-page when pageHeight sits inside the raw
  * options — the other three plausible spellings silently produce one tall frame.
  */
+/** A TIFF of `pages` pages, 8x8, each a different grey: a scanned document's shape. */
+export async function makeMultipageTiff(dir: string, name: string, pages = 3): Promise<string> {
+  const path = join(dir, name)
+  const w = 8
+  const h = 8
+  const strip = Buffer.concat(
+    Array.from({ length: pages }, (_, i) => Buffer.alloc(w * h * 3, 40 * (i + 1))),
+  )
+  await sharp(strip, { raw: { width: w, height: h * pages, channels: 3, pageHeight: h } })
+    .tiff()
+    .toFile(path)
+  return path
+}
+
 export async function makeAnimatedGif(dir: string, name: string, frames = 3): Promise<string> {
   const path = join(dir, name)
   const w = 8

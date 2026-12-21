@@ -225,4 +225,38 @@ describe('startWatch', () => {
     await until(events, 2)
     expect(ends(events)).toEqual(['failed late.png', 'converted late.png late.webp'])
   })
+
+  it('converts a file saved over again over its own output, and leaves one it did not write', async () => {
+    const dir = await makeTempDir()
+    const events: WatchEvent[] = []
+    // There from the start with an output Forge did not write this time.
+    const mine = await makePng(dir, 'theirs.png')
+    const output = await makePng(dir, 'theirs.webp')
+    session = startWatch({
+      dir,
+      answers: { images: { target: 'webp' } },
+      known: [mine, output],
+      claimed: new Set(),
+      onEvent: (e) => events.push(e),
+      ...FAST,
+      sweepMs: 100,
+    })
+    const hero = await makePng(dir, 'hero.png')
+    await until(events, 1)
+    const first = await readFile(join(dir, 'hero.webp'))
+
+    await copyFile(await makeNoiseImage(await makeTempDir(), 'noise.png', 64), hero)
+    await copyFile(await makeNoiseImage(await makeTempDir(), 'noise.png', 64), mine)
+    await until(events, 3)
+    await wait(400)
+    expect(ends(events).sort()).toEqual(
+      [
+        'converted hero.png hero.webp',
+        'converted hero.png hero.webp',
+        'left theirs.png already converted',
+      ].sort(),
+    )
+    expect((await readFile(join(dir, 'hero.webp'))).equals(first)).toBe(false)
+    expect(existsSync(join(dir, 'hero (1).webp'))).toBe(false)
+  })
 })

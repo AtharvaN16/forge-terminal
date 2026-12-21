@@ -278,6 +278,8 @@ describe('cropAction', () => {
     expect(cropAction.appliesTo([img()])).toBe(true)
     expect(cropAction.appliesTo([img({ format: 'gif', frames: 3 })])).toBe(false)
     expect(cropAction.unavailable?.([img({ format: 'gif', frames: 3 })])).toBe('animated')
+    // A multi-page TIFF has pages; it is not called animated.
+    expect(cropAction.unavailable?.([img({ format: 'tiff', frames: 3 })])).toBe('multi-page')
     const doc = { kind: 'document', path: '/p/a.pdf', format: 'pdf', bytes: 1, pages: 1 } as const
     expect(cropAction.unavailable?.([{ ...doc, encrypted: false }])).toBe('images only')
   })

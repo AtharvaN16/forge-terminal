@@ -20,6 +20,7 @@ export const FORMATS: Record<FormatId, FormatSpec> = {
     lossy: false,
     hint: 'lossless',
     quantisable: true,
+    deep: true,
   },
   webp: {
     id: 'webp',
@@ -139,6 +140,8 @@ export const FORMATS: Record<FormatId, FormatSpec> = {
     lossy: false,
     hint: 'animation',
     quantisable: true,
+    noProfile: true,
+    hardAlpha: true,
     media: 'video',
   },
   tiff: {
@@ -149,6 +152,8 @@ export const FORMATS: Record<FormatId, FormatSpec> = {
     animatable: false,
     lossy: false,
     hint: 'archival',
+    deep: true,
+    paged: true,
   },
   pdf: {
     id: 'pdf',
@@ -160,6 +165,7 @@ export const FORMATS: Record<FormatId, FormatSpec> = {
     // control; /convert must not show a quality slider for this target.
     lossy: false,
     hint: 'document',
+    paged: true,
   },
   docx: {
     id: 'docx',
@@ -276,6 +282,15 @@ export const FORMATS: Record<FormatId, FormatSpec> = {
 }
 
 export const ALL_FORMAT_IDS = Object.keys(FORMATS) as FormatId[]
+
+/**
+ * Why a one-picture edit (trim, crop, rotate, deband) is off for a source of
+ * several pictures, in the Edit picker's words: a multi-page TIFF has pages,
+ * it is not animated.
+ */
+export function severalPicturesReason(source: { format?: FormatId }): string {
+  return source.format && FORMATS[source.format].paged ? 'multi-page' : 'animated'
+}
 
 export function formatById(id: string): FormatSpec | undefined {
   return (FORMATS as Record<string, FormatSpec | undefined>)[id.toLowerCase()]

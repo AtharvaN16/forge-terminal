@@ -53,6 +53,28 @@ export interface FormatSpec {
    */
   quantisable?: true
   /**
+   * Holds no colour profile, so a picture is matched to sRGB before it is
+   * written: P3 or Adobe RGB numbers left as they are look faded. GIF.
+   */
+  noProfile?: true
+  /**
+   * Each pixel is either see-through or solid. A soft edge (antialiasing, a
+   * shadow) is blended onto `background` where it is half or more there, and
+   * dropped where it is less, so it reads smooth on that colour rather than
+   * jagged on any. GIF.
+   */
+  hardAlpha?: true
+  /**
+   * Holds 16 bits a channel, and a 16-bit source keeps them: cutting them is
+   * a loss in a format declared lossless. PNG, TIFF.
+   */
+  deep?: true
+  /**
+   * Holds a document's pages. A source in it with more than one picture is
+   * pages, not an animation's frames. TIFF, PDF.
+   */
+  paged?: true
+  /**
    * What a video or sound format holds, which groups it in the picker:
    * `video` (pictures, perhaps sound) or `sound` (sound only).
    */
@@ -113,6 +135,8 @@ export interface VideoFacts {
   rotation: number
   /** HLG or PQ: needs tone-mapping for a format that can't carry it. */
   hdr: boolean
+  /** Its pictures carry transparency (ProRes 4444, PNG or QuickTime Animation video). */
+  alpha?: true
 }
 
 export interface AudioFacts {
@@ -302,6 +326,8 @@ export interface MediaOptions {
  */
 export type WarningCode =
   | 'animation-flattened'
+  /** A picture of several pages (a TIFF) became its first page: the target holds one. */
+  | 'pages-dropped'
   /** A PDF held nothing this could re-encode, so its size barely moved. */
   | 'pdf-no-images'
   /** Some images were re-encoded and some were left alone. */
@@ -320,6 +346,8 @@ export type WarningCode =
   | 'media-cut-keyframe'
   /** A size was hit by making the picture smaller or the frame rate lower. */
   | 'media-fitted'
+  /** A video's transparency could not be kept: the encoder, or a size to fit, has none. */
+  | 'media-alpha-dropped'
   /** A PDF written here had no font for some of its text (emoji, Devanagari): those draw as boxes. */
   | 'missing-glyphs'
 

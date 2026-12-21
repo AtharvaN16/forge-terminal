@@ -1,6 +1,6 @@
-import { rename } from 'node:fs/promises'
+import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { isForgeError } from '../../src/core/errors.js'
 import { probe } from '../../src/engines/registry.js'
 import { makeCorruptPdf, makeJpeg, makePdf, makeTempDir } from '../helpers/fixtures.js'
@@ -58,5 +58,19 @@ describe('probing a PDF', () => {
     if (!isForgeError(error)) throw new Error('expected a ForgeError')
     const message = `${error.title} ${error.detail}`.toLowerCase()
     expect(message).not.toContain('image')
+  })
+
+  it("keeps pdf-lib's parser notes off stderr when a PDF is cut short", async () => {
+    const dir = await makeTempDir()
+    const whole = await readFile(await makePdf(dir, 'whole.pdf', 6))
+    const path = join(dir, 'cut.pdf')
+    await writeFile(path, whole.subarray(0, Math.floor(whole.length * 0.6)))
+    const warn = vi.spyOn(console, 'warn')
+    try {
+      await probe(path).catch(() => undefined)
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

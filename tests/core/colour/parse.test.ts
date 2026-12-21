@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CSS_NAMES, XKCD_NAMES } from '../../../src/core/colour/colour-names.js'
 import { parseColour } from '../../../src/core/colour/parse.js'
-import { parseHex, toHex } from '../../../src/core/colour/space.js'
+import { parseHex, rgbToOklab, toHex, toLch } from '../../../src/core/colour/space.js'
 
 const hex = (input: string) => {
   const p = parseColour(input)
@@ -119,6 +119,18 @@ describe('parseColour: oklch() and oklab()', () => {
 
   it('clamps a colour outside sRGB rather than refusing it', () => {
     expect(hex('oklch(60% 0.4 30)')).toMatch(/^#[0-9A-F]{6}$/)
+  })
+
+  it('fits a colour outside sRGB by its chroma, keeping its lightness and hue', () => {
+    // Clipped a channel at a time, this near-white pink came out #FF2800.
+    const pale = parseColour('oklch(99% 0.4 30)')?.rgb
+    expect(pale && Math.min(pale.r, pale.g, pale.b)).toBeGreaterThan(240)
+    expect(pale?.r ?? 0).toBeGreaterThanOrEqual(pale?.b ?? 0)
+    const { L, h } = toLch(
+      rgbToOklab(parseColour('oklch(60% 0.4 30)')?.rgb ?? { r: 0, g: 0, b: 0 }),
+    )
+    expect(Math.abs(L - 0.6)).toBeLessThan(0.01)
+    expect(Math.abs(h - 30)).toBeLessThan(3)
   })
 
   it('reads oklab the same way', () => {

@@ -6,6 +6,7 @@ import {
   type KindAnswers,
   type LeftAlone,
   planBatch,
+  planBatchFile,
   type Recipe,
   runBatch,
 } from './batch.js'
@@ -94,6 +95,7 @@ export function startWatch(opts: {
   onEvent: (event: WatchEvent) => void
   settleMs?: number
   pollMs?: number
+  sweepMs?: number
   /**
    * How long a file that failed must stay unchanged, after it was handed
    * over, before the failure is said: a copy that paused longer than the
@@ -104,7 +106,7 @@ export function startWatch(opts: {
 }): WatchSession {
   const limit = resolveConcurrency(opts.concurrency)
   const recipe = recipeOf(opts.answers)
-  const queue: string[] = []
+  const queue: { path: string; changed: boolean }[] = []
   const running = new Set<Promise<void>>()
   let stopped = false
   const holdMs = opts.holdMs ?? 4000
@@ -129,7 +131,26 @@ export function startWatch(opts: {
     held.set(path, { error, timer: setTimeout(() => say(path), wait) })
   }
 
-  const convert = async (path: string): Promise<void> => {
+  /**
+   * A file written again in place takes the names Forge gave it before, over
+   * what Forge wrote then: the outputs are this session's own (`claimed`),
+   * or not there. An output Forge did not write is left alone, as ever.
+   */
+  const ownOutputs = (source: SourceInfo): boolean => {
+    const planned = planBatchFile(source, recipe, new Set(), {
+      destination: opts.destination,
+      existing: 'replace',
+    })
+    if (!('job' in planned)) return false
+    const outs = planned.job.outputs
+    if (!outs.some((o) => opts.claimed.has(o))) return false
+    if (!outs.every((o) => opts.claimed.has(o) || !existsSync(o))) return false
+    // Planned again below, in the same turn: the watcher never sees them free.
+    for (const o of outs) opts.claimed.delete(o)
+    return true
+  }
+
+  const convert = async (path: string, changed: boolean): Promise<void> => {
     // Tried again while its failure was held: the same file, not a new one.
     const retry = held.get(path)
     if (retry) {
@@ -146,14 +167,20 @@ export function startWatch(opts: {
       opts.onEvent({ type: 'left', path, reason: unreadWhy(read.kind, read.sniffed) })
       return
     }
-    const { jobs, left } = planFolder([read.source], recipe, opts.claimed, opts.destination)
+    const replacing = changed && ownOutputs(read.source)
+    const { jobs, left } = replacing
+      ? planBatch([read.source], recipe, opts.claimed, {
+          destination: opts.destination,
+          existing: 'replace',
+        })
+      : planFolder([read.source], recipe, opts.claimed, opts.destination)
     const [gone] = left
     if (gone) {
       opts.onEvent({ type: 'left', path, reason: gone.reason })
       return
     }
     const outcome = await runPlan(jobs, {
-      force: false,
+      force: replacing,
       concurrency: 1,
       ...(recipe.op === 'compress' && recipe.targetBytes !== undefined
         ? { targetBytes: recipe.targetBytes }
@@ -187,8 +214,8 @@ export function startWatch(opts: {
 
   const next = (): void => {
     while (!stopped && running.size < limit && queue.length > 0) {
-      const path = queue.shift() as string
-      const task: Promise<void> = convert(path)
+      const { path, changed } = queue.shift() as { path: string; changed: boolean }
+      const task: Promise<void> = convert(path, changed)
         .catch(() => {})
         .finally(() => {
           running.delete(task)
@@ -201,10 +228,11 @@ export function startWatch(opts: {
   const watcher = watchFolder(opts.dir, opts.known, {
     ...(opts.settleMs === undefined ? {} : { settleMs: opts.settleMs }),
     ...(opts.pollMs === undefined ? {} : { pollMs: opts.pollMs }),
+    ...(opts.sweepMs === undefined ? {} : { sweepMs: opts.sweepMs }),
     ignore: (path) => opts.claimed.has(path),
-    onFile: (path) => {
+    onFile: (path, changed) => {
       handed.set(path, Date.now())
-      queue.push(path)
+      queue.push({ path, changed })
       next()
     },
   })

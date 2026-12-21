@@ -1,5 +1,5 @@
 import { shapesFor } from '../core/crop.js'
-import { FORMATS } from '../core/formats.js'
+import { FORMATS, severalPicturesReason } from '../core/formats.js'
 import type { PresetSteps } from '../core/preset.js'
 import type { Aspect, FormatId, ResizeSpec } from '../core/types.js'
 
@@ -144,10 +144,13 @@ export function chainLabels(source: FormatId | undefined, steps: PresetSteps): s
  * the image has been read; until then only what the probe knows is said.
  */
 export function reasonsFor(
-  image: { width: number; height: number; frames: number },
+  image: { width: number; height: number; frames: number; format?: FormatId },
   measure: { trimmed: unknown } | undefined,
 ): Partial<Record<Op, string>> {
-  if (image.frames > 1) return { trim: 'animated', crop: 'animated' }
+  if (image.frames > 1) {
+    const why = severalPicturesReason(image)
+    return { trim: why, crop: why }
+  }
   const reasons: Partial<Record<Op, string>> = {}
   if (measure?.trimmed === 'nothing') reasons.trim = 'no empty edges'
   if (shapesFor(image).length === 0) reasons.crop = 'no shape to cut'

@@ -5,7 +5,7 @@ import { probe as probeFile } from '../engines/registry.js'
 import { conversionFailed, type ForgeError, isForgeError } from './errors.js'
 import { type PlanEvent, type RunPolicy, runPlan, type UnreachableTarget } from './execute-jobs.js'
 import type { Pass } from './preset.js'
-import type { ConvertOptions, ImageInfo, Job, Result, SourceInfo } from './types.js'
+import type { ConvertOptions, ImageInfo, Job, Result, SourceInfo, Warning } from './types.js'
 
 export type PresetOutcome =
   | { kind: 'done'; result: Result }
@@ -27,6 +27,21 @@ export interface PresetPolicy {
 }
 
 const BASE: ConvertOptions = { background: '#ffffff', keepMetadata: false }
+
+/**
+ * A step with nothing to do on this picture (no empty edges, already the
+ * shape): a preset is rules that fit any image, so it is skipped and said,
+ * and the rest runs. Its pass less the step, or nothing when that was all.
+ */
+const NOTHING_TO_DO: Partial<Record<string, Warning['code']>> = {
+  'nothing-to-trim': 'nothing-trimmed',
+  'nothing-to-crop': 'nothing-cropped',
+}
+function withoutCut(pass: Pass): Pass | undefined {
+  if (pass.kind !== 'cut' && pass.kind !== 'encode') return pass
+  const { trim: _trim, crop: _crop, ...rest } = pass
+  return rest.kind === 'cut' && !rest.resize ? undefined : rest
+}
 
 /** The job one pass runs on `source`, writing `output`. */
 function jobFor(pass: Pass, source: ImageInfo, output: string): Job {
@@ -100,21 +115,35 @@ export async function runPreset(
   }
   try {
     let current = source
-    for (const [i, pass] of passes.entries()) {
+    const said: Warning[] = []
+    for (const [i, planned] of passes.entries()) {
       policy.onPass?.(i)
       const last = i === passes.length - 1
       const to = last ? output : join(temp, `${i}.png`)
-      const outcome = await runPlan([jobFor(pass, current, to)], {
-        ...run,
-        // Temp files are ours to replace; only the result answers to `force`.
-        ...(last ? {} : { force: true }),
-        ...(last && pass.kind === 'encode' && pass.maxBytes
-          ? {
-              targetBytes: pass.maxBytes,
-              ...(pass.quality === undefined ? {} : { maxQuality: pass.quality }),
-            }
-          : {}),
-      })
+      const runPass = (pass: Pass) =>
+        runPlan([jobFor(pass, current, to)], {
+          ...run,
+          // Temp files are ours to replace; only the result answers to `force`.
+          ...(last ? {} : { force: true }),
+          ...(last && pass.kind === 'encode' && pass.maxBytes
+            ? {
+                targetBytes: pass.maxBytes,
+                ...(pass.quality === undefined ? {} : { maxQuality: pass.quality }),
+              }
+            : {}),
+        })
+      let pass = planned
+      let outcome = await runPass(pass)
+      const idle = outcome.failures[0]?.error
+      const note = idle && NOTHING_TO_DO[idle.code]
+      if (idle && note) {
+        said.push({ code: note, message: idle.detail })
+        const rest = withoutCut(pass)
+        // A cut pass that was only this step: the next pass reads the same picture.
+        if (!rest) continue
+        pass = rest
+        outcome = await runPass(pass)
+      }
       if (outcome.cancelled) return { kind: 'cancelled' }
       const refusal = outcome.refusals[0]
       if (refusal) return { kind: 'refused', error: refusal.error }
@@ -131,8 +160,13 @@ export async function runPreset(
           result.job.op === 'convert'
             ? { ...result.job, sources: [source] as [ImageInfo] }
             : result.job
-        return { kind: 'done', result: { ...result, job } }
+        return {
+          kind: 'done',
+          result: { ...result, job, warnings: [...said, ...result.warnings] },
+        }
       }
+      // A pass's own warnings (an animation's first frame only) are the run's too.
+      said.push(...result.warnings)
       const next = await probe(to)
       if (next.kind !== 'image') {
         return { kind: 'failed', pass, error: conversionFailed(source.path, 'not an image') }

@@ -14,6 +14,7 @@ import { RESIZE_MAX } from '../core/resize.js'
 import { parseCut } from '../core/timecode.js'
 import { DEFAULT_DETAIL, DETAILS, type Detail } from '../core/transcribe/detail.js'
 import { OUTPUTS, type Output } from '../core/transcribe/output.js'
+import { isTurn, type Turn } from '../core/turn.js'
 import type { ConvertOptions, CropSpec, FormatId, MediaOptions, ResizeSpec } from '../core/types.js'
 import { parseSize } from '../core/units.js'
 import { VERSION } from '../shell/theme.js'
@@ -171,6 +172,11 @@ export interface EditIntent {
   /** Never with `trim`. No box: the engine places the largest by attention. */
   crop?: CropSpec
   resize?: ResizeSpec
+  /**
+   * `--rotate`: clockwise, after any crop and resize. A PDF on its own is
+   * handed to the page rotation instead (cli/execute.ts), which turns pages.
+   */
+  rotate?: Turn
   /** Absent means each source's own format. */
   target?: FormatId
   /**
@@ -946,6 +952,15 @@ function takeBoost(argv: string[]): { rest: string[]; scale?: BoostScale } {
   return { rest: [...rest, ...tail], ...(scale === undefined ? {} : { scale }) }
 }
 
+/** `--rotate`'s degrees: a quarter, half or three-quarter turn, clockwise. */
+function parseTurn(raw: unknown): Turn {
+  const deg = Number(raw)
+  if (!isTurn(deg)) {
+    throw invalidArguments(`--rotate takes a multiple of 90 below 360, not '${String(raw)}'.`)
+  }
+  return deg
+}
+
 export function parseArgs(rawArgv: string[]): Intent {
   const argv = rawArgv
   if ((SUBCOMMANDS as readonly string[]).includes(argv[0] ?? '')) {
@@ -1037,7 +1052,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     .option('--split <mode>', 'every-page | every=N | at=N,N')
     .option('--extract <pages>', 'keep only these pages, e.g. 3-7,12')
     .option('--delete <pages>', 'drop these pages')
-    .option('--rotate <degrees>', '90, 180 or 270')
+    .option('--rotate <degrees>', 'turn 90, 180 or 270 clockwise; a PDF turns its pages')
     .option('--separate', 'with --extract, write one file per page')
     .option('--sharpen', 'sharpen at the same size; needs the boost extension')
     .option(
@@ -1207,21 +1222,38 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
   ]
   const mediaEdit =
     media !== undefined && !opts.to && opts.quality === undefined && opts.maxSize === undefined
-  if (opts.trim || opts.crop !== undefined || resizeFlags.length > 0 || mediaEdit) {
+  // --rotate turns an image or a video as an edit, and a PDF's pages as a
+  // page operation; which one waits until the files are read.
+  const rotate = opts.rotate === undefined ? undefined : parseTurn(opts.rotate)
+  const pageOps = chosen.filter((c) => c !== 'rotate')
+  if (
+    opts.trim ||
+    opts.crop !== undefined ||
+    resizeFlags.length > 0 ||
+    mediaEdit ||
+    (rotate !== undefined && pageOps.length === 0 && asked.length === 0)
+  ) {
     if (resizeFlags.length > 1) {
       throw invalidArguments(
         `Use one of --resize, --width and --height — got ${resizeFlags.join(' and ')}.`,
       )
     }
     const flag =
-      opts.crop !== undefined ? '--crop' : (resizeFlags[0] ?? (opts.trim ? '--trim' : '--cut'))
+      opts.crop !== undefined
+        ? '--crop'
+        : (resizeFlags[0] ??
+          (opts.trim
+            ? '--trim'
+            : media !== undefined || rotate === undefined
+              ? '--cut'
+              : '--rotate'))
     const clash = [
       // Two cuts whose order would surprise.
       ...(opts.crop !== undefined && opts.trim ? ['--trim'] : []),
       ...asked,
       ...(opts.maxSize !== undefined ? ['--max-size'] : []),
       ...(opts.pages !== undefined ? ['--pages'] : []),
-      ...chosen.map((c) => `--${c}`),
+      ...pageOps.map((c) => `--${c}`),
     ][0]
     if (clash !== undefined) {
       throw invalidArguments(
@@ -1244,7 +1276,11 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
             ? { height: wholePixels('--height', opts.height) }
             : undefined
     if (inputs.length === 0) {
-      throw noFilesGiven('Pass an image, for example: forge photo.jpg --resize 50%')
+      throw noFilesGiven(
+        flag === '--rotate'
+          ? 'Pass a file, for example: forge photo.jpg --rotate 90'
+          : 'Pass an image, for example: forge photo.jpg --resize 50%',
+      )
     }
     const options: ConvertOptions = {
       background,
@@ -1262,6 +1298,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
     }
     if (crop !== undefined) intent.crop = crop
     if (resize !== undefined) intent.resize = resize
+    if (rotate !== undefined) intent.rotate = rotate
     if (media !== undefined) intent.media = media
     if (signIn) intent.signIn = signIn
     if (opts.to) intent.target = parseTarget(String(opts.to))
@@ -1352,13 +1389,7 @@ function parseConversionArgs(argv: string[], boost: BoostScale | undefined): Int
       debug: Boolean(opts.debug),
     }
 
-    if (action === 'rotate') {
-      const deg = Number(opts.rotate)
-      if (!Number.isInteger(deg) || deg % 90 !== 0 || deg === 0 || deg >= 360) {
-        throw invalidArguments(`--rotate takes a multiple of 90 below 360, not '${opts.rotate}'.`)
-      }
-      pageOp.rotate = deg
-    }
+    if (action === 'rotate') pageOp.rotate = parseTurn(opts.rotate)
 
     if (action === 'extract' || action === 'delete') {
       pageOp.pages = String(opts[action])

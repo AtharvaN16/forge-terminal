@@ -4,12 +4,24 @@
  * clamped, so a typo shows as wrong input instead of a quietly different colour.
  */
 import { CSS_NAMES, XKCD_NAMES } from './colour-names.js'
-import { fromLch, oklabToRgb, type Rgb, toHex } from './space.js'
+import { fitToSrgb, fromLch, type Lab, oklabToRgb, type Rgb, rgbToOklab, toHex } from './space.js'
 
 export interface Parsed {
   rgb: Rgb
   /** 0–1 when the input carried one */
   alpha?: number
+}
+
+/**
+ * A typed oklch() or oklab() into sRGB. Outside by less than a step anyone
+ * sees (ΔE 0.02, CSS Color 4's JND), it is clipped: oklab's own pure red stays
+ * #FF0000. Further out, chroma gives way and lightness and hue stay; clipped a
+ * channel at a time, oklch(99% 0.4 30), a near-white pink, came out #FF2800.
+ */
+function typed(lab: Lab): Rgb {
+  const clipped = oklabToRgb(lab)
+  const o = rgbToOklab(clipped)
+  return Math.hypot(o.L - lab.L, o.a - lab.a, o.b - lab.b) < 0.02 ? clipped : fitToSrgb(lab)
 }
 
 export function parseColour(input: string): Parsed | undefined {
@@ -169,15 +181,13 @@ function components(fn: string, x: Num, y: Num, z: Num): Rgb | undefined {
       const C = okNumber(y)
       const h = hue(z)
       if (L === undefined || C === undefined || C < 0 || h === undefined) return undefined
-      return oklabToRgb(fromLch({ L, C, h }))
+      return typed(fromLch({ L, C, h }))
     }
     case 'oklab': {
       const L = lightness(x)
       const a = okNumber(y)
       const b = okNumber(z)
-      return L === undefined || a === undefined || b === undefined
-        ? undefined
-        : oklabToRgb({ L, a, b })
+      return L === undefined || a === undefined || b === undefined ? undefined : typed({ L, a, b })
     }
     default:
       return undefined

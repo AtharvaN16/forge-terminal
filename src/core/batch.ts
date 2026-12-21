@@ -17,7 +17,7 @@ import { type PlanEvent, type RunOutcome, runPlan } from './execute-jobs.js'
 import { boostOverLimit } from './extension-targets.js'
 import type { KindAnswer, KindId } from './folder.js'
 import { kindOf } from './folder.js'
-import { FORMATS } from './formats.js'
+import { FORMATS, severalPicturesReason } from './formats.js'
 import { fitName } from './output-path.js'
 import { keptFormat } from './resize.js'
 import type { ImageInfo, Job, ResizeSpec, Result, SourceInfo, Turn } from './types.js'
@@ -129,12 +129,12 @@ function editJob(
     return job ? { job } : { left: 'not supported' }
   }
   if (recipe.tool === 'rotate') {
-    if (image.frames > 1) return { left: 'animated' }
+    if (image.frames > 1) return { left: severalPicturesReason(image) }
     const [job] = turnAction.plan([image], { turn: recipe.turn ?? 90, ...where })
     return job ? { job } : { left: 'not supported' }
   }
   if (recipe.tool === 'deband') {
-    if (image.frames > 1) return { left: 'animated' }
+    if (image.frames > 1) return { left: severalPicturesReason(image) }
     const [job] = debandAction.plan([image], {
       deband: recipe.level ?? (DEBAND_LEVELS[DEBAND_START] as { id: DebandLevelId }).id,
       target: keptFormat(image),
@@ -143,7 +143,7 @@ function editJob(
     return job ? { job } : { left: 'not supported' }
   }
   if (recipe.tool === 'dither') {
-    if (!canDither(image)) return { left: 'animated' }
+    if (!canDither(image)) return { left: severalPicturesReason(image) }
     const [job] = ditherAction.plan([image], {
       dither: recipe.colours ?? DITHER_COLOURS[0],
       target: ditherTarget(image),
@@ -151,7 +151,7 @@ function editJob(
     })
     return job ? { job } : { left: 'not supported' }
   }
-  if (recipe.tool === 'trim' && image.frames > 1) return { left: 'animated' }
+  if (recipe.tool === 'trim' && image.frames > 1) return { left: severalPicturesReason(image) }
   const action = recipe.tool === 'trim' ? trimAction : resizeAction
   const [job] = action.plan([image], {
     target: keptFormat(image),

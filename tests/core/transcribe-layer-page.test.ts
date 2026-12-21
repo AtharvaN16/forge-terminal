@@ -41,6 +41,19 @@ describe('a PDF page read from its own text layer (QA 05 #7)', () => {
     ).toBe('The river was visited by many.\n')
   })
 
+  it('joins Chinese, Japanese and Thai lines with no space, Korean with one', () => {
+    expect(md(page(line([['よくお読みくだ', 50]], 700), line([['さい。', 50]], 686)))).toBe(
+      'よくお読みください。\n',
+    )
+    expect(md(page(line([['本契约的', 50]], 700), line([['各条件', 50]], 686)))).toBe(
+      '本契约的各条件\n',
+    )
+    expect(md(page(line([['สวัสดี', 50]], 700), line([['ครับ', 50]], 686)))).toBe('สวัสดีครับ\n')
+    expect(md(page(line([['계약을', 50]], 700), line([['읽으십시오', 50]], 686)))).toBe(
+      '계약을 읽으십시오\n',
+    )
+  })
+
   it('takes a larger line for a heading, the largest for the title', () => {
     expect(
       md(

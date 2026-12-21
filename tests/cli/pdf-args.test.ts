@@ -64,10 +64,11 @@ describe('page operation flags', () => {
     expect(intent.pages).toBe('3-7')
   })
 
+  // --rotate also turns images and video, so it parses as an edit; a PDF on
+  // its own is handed to the page rotation once it is read (cli/execute.ts).
   it('parses --rotate in degrees', () => {
     const intent = parseArgs(['doc.pdf', '--rotate', '180'])
-    if (intent.kind !== 'pageop') throw new Error('expected pageop')
-    expect(intent.action).toBe('rotate')
+    if (intent.kind !== 'edit') throw new Error('expected edit')
     expect(intent.rotate).toBe(180)
   })
 
@@ -81,13 +82,13 @@ describe('page operation flags', () => {
 
   it('carries --force through to the intent', () => {
     const intent = parseArgs(['doc.pdf', '--rotate', '90', '--force'])
-    if (intent.kind !== 'pageop') throw new Error('expected pageop')
+    if (intent.kind !== 'edit') throw new Error('expected edit')
     expect(intent.force).toBe(true)
   })
 
   it('defaults force to false', () => {
     const intent = parseArgs(['doc.pdf', '--rotate', '90'])
-    if (intent.kind !== 'pageop') throw new Error('expected pageop')
+    if (intent.kind !== 'edit') throw new Error('expected edit')
     expect(intent.force).toBe(false)
   })
 
@@ -118,9 +119,6 @@ describe('page operation flags', () => {
    */
   it('refuses --output on a page operation rather than ignoring it', () => {
     expect(() => parseArgs(['a.pdf', 'b.pdf', '--merge', '-o', 'combined.pdf'])).toThrow(/--output/)
-    expect(() => parseArgs(['doc.pdf', '--rotate', '90', '--output', 'out.pdf'])).toThrow(
-      /--output/,
-    )
   })
 
   it('still accepts the smallest valid group size', () => {

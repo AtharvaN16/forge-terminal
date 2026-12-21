@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { PDFDocument } from 'pdf-lib'
+import { PDFArray, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib'
+import sharp, { type Sharp } from 'sharp'
 import { describe, expect, it } from 'vitest'
 import type { DocumentInfo, ImageInfo, Job } from '../../src/core/types.js'
 import { pdfEngine } from '../../src/engines/pdf.js'
@@ -9,6 +10,7 @@ import {
   makeAnimatedGif,
   makeAvif,
   makeJpeg,
+  makeMultipageTiff,
   makeNoisyOrientedJpeg,
   makeOrientedJpeg,
   makePdf,
@@ -112,6 +114,84 @@ describe('images to PDF', () => {
     const { width, height } = doc.getPage(0).getSize()
     expect(Math.round(width)).toBe(info.width)
     expect(Math.round(height)).toBe(info.height)
+  })
+})
+
+/** The colour space of each picture in a PDF: a device space's name, or `ICCBased N` with the profile's channels. */
+async function pictureSpaces(path: string): Promise<string[]> {
+  const doc = await PDFDocument.load(await readFile(path))
+  const spaces: string[] = []
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+    if (!(obj instanceof PDFRawStream)) continue
+    if (obj.dict.get(PDFName.of('Subtype')) !== PDFName.of('Image')) continue
+    const cs = obj.dict.get(PDFName.of('ColorSpace'))
+    if (cs instanceof PDFArray) {
+      const profile = doc.context.lookup(cs.get(1)) as PDFRawStream
+      spaces.push(`${cs.get(0)} ${profile.dict.get(PDFName.of('N'))}`)
+    } else spaces.push(String(cs))
+  }
+  return spaces
+}
+
+describe('colour profiles', () => {
+  async function toPdf(src: string, out: string) {
+    await pdfEngine.run(
+      { op: 'convert', sources: [await image(src)], outputs: [out], target: 'pdf', options },
+      () => {},
+    )
+  }
+  const solid = (profile: string) =>
+    sharp({
+      create: { width: 8, height: 8, channels: 3, background: { r: 30, g: 160, b: 90 } },
+    }).withIccProfile(profile)
+
+  it("carries a P3 picture's profile: as plain DeviceRGB its colours read as sRGB, faded", async () => {
+    const dir = await makeTempDir()
+    for (const [name, write] of [
+      ['p3.jpg', (p: Sharp) => p.jpeg()],
+      ['p3.png', (p: Sharp) => p.png()],
+      ['p3.tif', (p: Sharp) => p.tiff()],
+    ] as const) {
+      const src = join(dir, name)
+      await write(solid('p3')).toFile(src)
+      const out = join(dir, `${name}.pdf`)
+      await toPdf(src, out)
+      expect(await pictureSpaces(out)).toEqual(['/ICCBased 3'])
+    }
+  })
+
+  it.skipIf(process.platform !== 'darwin')(
+    "carries a CMYK JPEG's profile, as the viewers otherwise each guess",
+    async () => {
+      const dir = await makeTempDir()
+      const src = join(dir, 'print.jpg')
+      await solid('/System/Library/ColorSync/Profiles/Generic CMYK Profile.icc').jpeg().toFile(src)
+      const out = join(dir, 'print.pdf')
+      await toPdf(src, out)
+      expect(await pictureSpaces(out)).toEqual(['/ICCBased 4'])
+    },
+  )
+
+  it('leaves a picture with no profile in DeviceRGB', async () => {
+    const dir = await makeTempDir()
+    const src = await makeJpeg(dir, 'plain.jpg')
+    const out = join(dir, 'plain.pdf')
+    await toPdf(src, out)
+    expect(await pictureSpaces(out)).toEqual(['/DeviceRGB'])
+  })
+})
+
+describe('a TIFF of several pages', () => {
+  it('makes a PDF page of every page, not of the first alone', async () => {
+    const dir = await makeTempDir()
+    const src = await makeMultipageTiff(dir, 'scan.tif', 3)
+    const out = join(dir, 'scan.pdf')
+    const result = await pdfEngine.run(
+      { op: 'convert', sources: [await image(src)], outputs: [out], target: 'pdf', options },
+      () => {},
+    )
+    expect((await PDFDocument.load(await readFile(out))).getPageCount()).toBe(3)
+    expect(result.warnings).toEqual([])
   })
 })
 

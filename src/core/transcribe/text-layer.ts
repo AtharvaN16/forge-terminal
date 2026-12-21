@@ -8,6 +8,7 @@
  * Nothing that is not on the page is ever written. Pure.
  */
 import type { Box, ListMarker, ReadBlock, ReadPage } from './page-text.js'
+import { lineJoint } from './scripts.js'
 
 type TextBlock = Extract<ReadBlock, { kind: 'text' }>
 
@@ -247,10 +248,13 @@ const continues = (prev: Line, next: Line) => {
   )
 }
 
-/** A word broken with a hyphen at the line's end is one word again; else the lines meet at a space. */
+/**
+ * A word broken with a hyphen at the line's end is one word again; else the
+ * lines meet at a space, or at none in a script that spaces no words.
+ */
 function joined(a: string, b: string): string {
   if (/[\p{Ll}]-$/u.test(a) && /^\p{Ll}/u.test(b)) return a.slice(0, -1) + b
-  return `${a} ${b}`
+  return a + lineJoint(a, b) + b
 }
 
 /**

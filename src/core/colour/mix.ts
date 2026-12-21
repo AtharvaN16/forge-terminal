@@ -1,14 +1,5 @@
 import { invalidArguments } from '../errors.js'
-import {
-  fromLch,
-  inGamut,
-  type Lab,
-  oklabToRgb,
-  type Rgb,
-  rgbToOklab,
-  toHex,
-  toLch,
-} from './space.js'
+import { fitToSrgb, fromLch, type Rgb, rgbToOklab, toHex, toLch } from './space.js'
 
 /**
  * Two colours mixed. OKLab draws a straight line between them, so the middle
@@ -34,15 +25,6 @@ export interface MixStep {
   reference: boolean
 }
 
-/** Gives up chroma until `lab` fits in sRGB, as `scale()` does. */
-function intoGamut(lab: Lab): Rgb {
-  if (inGamut(lab)) return oklabToRgb(lab)
-  const { L, h } = toLch(lab)
-  let { C } = toLch(lab)
-  while (C > 0 && !inGamut(fromLch({ L, C, h }))) C -= 0.002
-  return oklabToRgb(fromLch({ L, C: Math.max(0, C), h }))
-}
-
 /** `t` of the way from `a` to `b`, 0 to 1. The ends come back exactly. */
 export function mix(a: Rgb, b: Rgb, t: number, space: MixSpace): Rgb {
   if (t <= 0) return { ...a }
@@ -50,7 +32,7 @@ export function mix(a: Rgb, b: Rgb, t: number, space: MixSpace): Rgb {
   const x = rgbToOklab(a)
   const y = rgbToOklab(b)
   if (space === 'oklab') {
-    return intoGamut({
+    return fitToSrgb({
       L: x.L + (y.L - x.L) * t,
       a: x.a + (y.a - x.a) * t,
       b: x.b + (y.b - x.b) * t,
@@ -63,7 +45,7 @@ export function mix(a: Rgb, b: Rgb, t: number, space: MixSpace): Rgb {
   const hq = q.C < GREY ? p.h : q.h
   const dh = ((hq - hp + 540) % 360) - 180
   const h = (hp + dh * t + 360) % 360
-  return intoGamut(fromLch({ L: p.L + (q.L - p.L) * t, C: p.C + (q.C - p.C) * t, h }))
+  return fitToSrgb(fromLch({ L: p.L + (q.L - p.L) * t, C: p.C + (q.C - p.C) * t, h }))
 }
 
 /** `count` colours evenly from `a` to `b`, both ends included. */

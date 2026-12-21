@@ -1,7 +1,8 @@
+import { writableFormats } from '../capabilities.js'
 import { cropSuffix, largestBox } from '../crop.js'
 import { extractTarget } from '../media.js'
 import { placeOutput, resolveOutputPath, suffixedImagePath } from '../output-path.js'
-import { resizedSize, sizeSuffix } from '../resize.js'
+import { sizeSuffix, videoResized } from '../resize.js'
 import { isTurn, turnSuffix } from '../turn.js'
 import type {
   ConvertOptions,
@@ -62,6 +63,13 @@ export function compressedFormat(format: FormatId): FormatId {
   return to[format] ?? format
 }
 
+/**
+ * The format an edit writes: the source's own, unless Forge can read it but
+ * not write it (Vorbis in OGG), when it is the one a compress writes.
+ */
+export const editedFormat = (format: FormatId): FormatId =>
+  writableFormats().includes(format) ? format : compressedFormat(format)
+
 const soleMedia = (sources: SourceInfo[]): MediaInfo | undefined =>
   sources.length === 1 && sources[0]?.kind === 'media' ? sources[0] : undefined
 
@@ -109,7 +117,7 @@ function suffixFor(source: MediaInfo, req: MediaEditRequest): string {
   if (m.fps !== undefined) said.push(`${m.fps}fps`)
   if (m.bitrate !== undefined) said.push(`${m.bitrate}k`)
   if (req.crop) said.push(cropSuffix(req.crop.aspect))
-  if (req.resize) said.push(v ? sizeSuffix(resizedSize(v, req.resize)) : 'resized')
+  if (req.resize) said.push(v ? sizeSuffix(videoResized(v, req.resize)) : 'resized')
   if (req.rotate) said.push(turnSuffix(req.rotate))
   return said.length === 1 ? (said[0] as string) : 'edited'
 }
@@ -120,7 +128,7 @@ export function planMediaEdit(
   req: MediaEditRequest,
 ): Extract<Job, { op: 'convert' }>[] {
   return sources.map((source) => {
-    const target = req.target ?? source.format
+    const target = req.target ?? editedFormat(source.format)
     const options: ConvertOptions = { background: '#ffffff', keepMetadata: false }
     if (req.media && Object.keys(req.media).length) options.media = req.media
     if (req.resize) options.resize = req.resize

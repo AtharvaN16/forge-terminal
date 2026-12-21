@@ -144,7 +144,10 @@ export type Pass =
 
 const BEHIND = { white: '#ffffff', black: '#000000' } as const
 
-/** The passes `steps` take on a file in `sourceFormat`; none when nothing is selected. */
+/**
+ * The passes `steps` take on a file kept as `sourceFormat` (`keptFormat`: a
+ * HEIC is kept as a JPEG, which Forge can write); none when nothing is selected.
+ */
 export function passesFor(steps: PresetSteps, sourceFormat: FormatId): Pass[] {
   const enhance: Pass[] = []
   if (steps.removeBackground) enhance.push({ kind: 'cutout' })

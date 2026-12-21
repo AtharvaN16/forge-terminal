@@ -1,5 +1,6 @@
 import { PDFArray, PDFDocument, PDFName, PDFNumber, PDFRawStream, type PDFRef } from 'pdf-lib'
 import sharp from 'sharp'
+import { quietPdfLib } from '../engines/libs.js'
 
 /**
  * Shrinking a PDF by re-encoding — and optionally shrinking — the images
@@ -255,7 +256,9 @@ export function surveyDocument(doc: PDFDocument): PdfImageSurvey {
  * PDF twice to answer one question is a cost the user feels as lag.
  */
 export async function surveyPdfImages(bytes: Uint8Array): Promise<PdfImageSurvey> {
-  return surveyDocument(await PDFDocument.load(bytes, { ignoreEncryption: true }))
+  return surveyDocument(
+    await quietPdfLib(() => PDFDocument.load(bytes, { ignoreEncryption: true })),
+  )
 }
 
 /**
@@ -276,7 +279,7 @@ export async function compressPdf(
   bytes: Uint8Array,
   options: PdfCompressOptions,
 ): Promise<PdfCompressResult> {
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
+  const doc = await quietPdfLib(() => PDFDocument.load(bytes, { ignoreEncryption: true }))
   let recompressed = 0
   let skipped = 0
   let fromDpi: number | undefined
@@ -305,7 +308,10 @@ export async function compressPdf(
     let encodedWidth: number | undefined
     let encodedHeight: number | undefined
     try {
-      const pipeline = sharp(source)
+      // The numbers stay in the image's own colour space, the one its
+      // dictionary declares (ICCBased P3, say). Sharp otherwise matched them
+      // to sRGB, and a viewer read those as P3: colours too strong.
+      const pipeline = sharp(source).keepIccProfile()
       const resized =
         targetPixels === undefined
           ? pipeline

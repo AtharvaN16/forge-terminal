@@ -5,7 +5,7 @@ import { FORMATS } from './formats.js'
 import type { Size } from './size.js'
 import type { FormatId, ImageInfo, ResizeSpec } from './types.js'
 
-export { resizedSize, type Size, sizeOverLimit } from './size.js'
+export { resizedSize, type Size, sizeOverLimit, videoResized } from './size.js'
 
 /**
  * Resize (spec 2026-10-12): the size arithmetic, the limits and the names.
@@ -33,7 +33,7 @@ export function keptFormat(source: ImageInfo): FormatId {
  */
 export function editTargetRefusal(
   target: FormatId,
-  what: 'trim' | 'resize' | 'crop',
+  what: 'trim' | 'resize' | 'crop' | 'rotate',
 ): ForgeError | undefined {
   const writes = ENGINES.find((e) => e.id === 'image')?.writes
   if (writes?.has(target)) return undefined

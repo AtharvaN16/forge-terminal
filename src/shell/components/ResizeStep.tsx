@@ -1,7 +1,7 @@
 import { Box } from 'ink'
 import { RESIZE_MIN, RESIZE_STEP, type Size } from '../../core/resize.js'
 import { SLIDER_WIDTH } from '../quality-art.js'
-import { resizeResultRows, resizeSliderRows } from '../resize-art.js'
+import { resizeResultRows, resizeSliderRows, type SizeOf } from '../resize-art.js'
 import { useTheme } from '../ThemeContext.js'
 import type { ShellMode } from '../theme.js'
 import { useKeys } from '../useKeys.js'
@@ -21,6 +21,7 @@ export function ResizeStep({
   mode,
   aside,
   from,
+  sizeOf,
   percent,
   max,
   onChange,
@@ -34,6 +35,8 @@ export function ResizeStep({
   aside: string
   /** The upright size the percent is of; none for several images, each its own. */
   from?: Size | undefined
+  /** A video's sides are even: its own rule. An image's is the default. */
+  sizeOf?: SizeOf | undefined
   percent: number
   max: number
   onChange: (percent: number) => void
@@ -76,10 +79,12 @@ export function ResizeStep({
         ))}
       </Box>
       <Box marginTop={1} flexDirection="column">
-        {resizeResultRows({ palette, from, percent }).map((row, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional
-          <Runs key={i} row={row} />
-        ))}
+        {resizeResultRows({ palette, from, percent, ...(sizeOf ? { sizeOf } : {}) }).map(
+          (row, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional
+            <Runs key={i} row={row} />
+          ),
+        )}
       </Box>
       <HintBar
         width={width}

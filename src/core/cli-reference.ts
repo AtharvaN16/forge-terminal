@@ -109,6 +109,11 @@ export const CLI_TABS: CliTab[] = [
       },
       { name: '--trim', does: 'cut transparent or plain edges', ex: 'forge logo.png --trim' },
       {
+        name: '--rotate <degrees>',
+        does: 'turn 90, 180 or 270; a PDF, its pages',
+        ex: 'forge photo.jpg --rotate 90',
+      },
+      {
         name: '--boost [2|3|4]',
         does: 'sharpen and enlarge · boost',
         ex: 'forge photo.jpg --boost 3',
@@ -140,7 +145,6 @@ export const CLI_TABS: CliTab[] = [
         ex: 'forge book.pdf --extract 3-7,12',
       },
       { name: '--delete <pages>', does: 'drop these pages', ex: 'forge book.pdf --delete 2' },
-      { name: '--rotate <degrees>', does: '90, 180 or 270', ex: 'forge scan.pdf --rotate 90' },
       {
         name: '--separate',
         does: 'with --extract, one file per page',

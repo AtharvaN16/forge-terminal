@@ -2,7 +2,13 @@ import { Box } from 'ink'
 import { useReducer, useRef } from 'react'
 import { resizedSize, type Size } from '../../core/resize.js'
 import type { ResizeSpec } from '../../core/types.js'
-import { exactFromHeight, exactFromWidth, exactPairRows, overLimit } from '../resize-art.js'
+import {
+  exactFromHeight,
+  exactFromWidth,
+  exactPairRows,
+  overLimit,
+  type SizeOf,
+} from '../resize-art.js'
 import { useTheme } from '../ThemeContext.js'
 import type { ShellMode } from '../theme.js'
 import { useKeys } from '../useKeys.js'
@@ -36,6 +42,7 @@ export function ExactSizeStep({
   mode,
   aside,
   from,
+  sizeOf = resizedSize,
   percent,
   onSubmit,
   onCancel,
@@ -45,6 +52,8 @@ export function ExactSizeStep({
   aside: string
   /** The upright size the pair keeps the shape of. */
   from: Size
+  /** A video's sides are even: its own rule. An image's is the default. */
+  sizeOf?: SizeOf
   /** The slider's percent: the pair starts at its size, and ↵ untouched keeps it. */
   percent: number
   onSubmit: (spec: ResizeSpec) => void
@@ -52,7 +61,7 @@ export function ExactSizeStep({
   width: number
 }) {
   const palette = useTheme()
-  const start = resizedSize(from, { percent })
+  const start = sizeOf(from, { percent })
   // A ref, as Slider and Prompt keep one: keys typed in one burst each see
   // the last one's result before React has drawn it.
   const pair = useRef<Pair>({
@@ -74,8 +83,8 @@ export function ExactSizeStep({
     const other =
       n > 0
         ? side === 'width'
-          ? String(exactFromWidth(from, n).height)
-          : String(exactFromHeight(from, n).width)
+          ? String(exactFromWidth(from, n, sizeOf).height)
+          : String(exactFromHeight(from, n, sizeOf).width)
         : ''
     return side === 'width'
       ? { ...p, width: value, height: other, typed: 'width', fresh: false }
@@ -86,7 +95,7 @@ export function ExactSizeStep({
     const n = Number(p[p.typed])
     if (!(n > 0)) return undefined
     const spec: ResizeSpec = p.typed === 'width' ? { width: n } : { height: n }
-    return { spec, size: resizedSize(from, spec) }
+    return { spec, size: sizeOf(from, spec) }
   }
 
   const submit = () => {

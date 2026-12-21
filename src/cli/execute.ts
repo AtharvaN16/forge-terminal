@@ -5,11 +5,11 @@ import {
   removeBackgroundAction,
 } from '../core/actions/extension.js'
 import { ACTIONS, compressAction, convertAction, unavailableReason } from '../core/actions/index.js'
-import { planMediaEdit } from '../core/actions/media.js'
+import { compressedFormat, planMediaEdit } from '../core/actions/media.js'
 import { mergesToPdf } from '../core/actions/merge.js'
 import { planEdit } from '../core/actions/resize.js'
 import { everyNCuts, everyPageCuts } from '../core/actions/split.js'
-import { formatMatrix, rasterises } from '../core/capabilities.js'
+import { formatMatrix, rasterises, targetIdsFor } from '../core/capabilities.js'
 import {
   encryptedSource,
   extensionMissing,
@@ -20,6 +20,7 @@ import {
   nothingToSplit,
   unsupportedCompress,
   unsupportedOperation,
+  unsupportedTarget,
 } from '../core/errors.js'
 import { type PlanEvent, runPlan } from '../core/execute-jobs.js'
 import { boostScaleRefusal, removeBackgroundTargetRefusal } from '../core/extension-targets.js'
@@ -498,7 +499,15 @@ async function runCompress(intent: CompressIntent, opts: ExecuteOptions): Promis
       ? []
       : formatsWithExtension(extname(intent.output))
   const target = named[0]
-  if (target !== undefined && resolved.sources.some((s) => !named.some((f) => f.id === s.format))) {
+  // Compression writes a file's own format, but makes an AVI an MP4, a WAV
+  // an M4A… `-o clip.avi` names the AVI itself, so it stays AVI (below)
+  // rather than an MP4 written under an AVI name.
+  const writes = (s: (typeof resolved.sources)[number]) =>
+    s.kind === 'media' ? compressedFormat(s.format) : s.format
+  if (
+    target !== undefined &&
+    resolved.sources.some((s) => !named.some((f) => f.id === s.format || f.id === writes(s)))
+  ) {
     return runConvert(
       {
         kind: 'convert',
@@ -557,7 +566,18 @@ async function runCompress(intent: CompressIntent, opts: ExecuteOptions): Promis
       destination,
     })
     if (planned?.op !== 'convert') continue
-    if (explicitFile !== undefined) planned.outputs = [explicitFile]
+    if (explicitFile !== undefined) {
+      planned.outputs = [explicitFile]
+      if (named.some((f) => f.id === source.format) && planned.target !== source.format) {
+        // Named as itself: an AVI can stay an AVI, smaller. A WAV cannot be
+        // smaller as a WAV, which is why compress makes it an M4A.
+        if (!FORMATS[source.format].lossy) {
+          refusals.push({ path: source.path, error: unsupportedCompress(source) })
+          continue
+        }
+        planned.target = source.format
+      }
+    }
     // A typed `--dpi` applies to both modes. It was originally threaded
     // only into the target-size search, so quality mode silently kept the
     // engine default and produced the same bytes whatever was passed.
@@ -696,19 +716,114 @@ function mediaVerb(media: MediaOptions | undefined): string {
   return 'edit'
 }
 
+/** What an edit asks of a picture, as its refusal's verb. A sound file has no picture. */
+function pictureVerb(intent: EditIntent): string | undefined {
+  if (intent.crop !== undefined) return 'crop'
+  if (intent.resize !== undefined) return 'resize'
+  if (intent.rotate !== undefined) return 'rotate'
+  if (intent.media?.mute || intent.media?.fps !== undefined) return mediaVerb(intent.media)
+  return undefined
+}
+
+/**
+ * A video's or sound file's edit into `target`: one it converts to, and for
+ * a picture's edit (crop, resize, rotate, mute, fps) one with a picture. A
+ * crop written as an MP3 would be a sound file named for a crop.
+ */
+function mediaTargetRefusal(
+  source: MediaInfo,
+  target: FormatId,
+  intent: EditIntent,
+): ForgeError | undefined {
+  const available = targetIdsFor(source)
+  if (target !== source.format && !available.includes(target)) {
+    return unsupportedTarget(source, FORMATS[target].label, available)
+  }
+  const verb = pictureVerb(intent)
+  if (verb !== undefined && source.facts?.video && FORMATS[target].media === 'sound') {
+    return unsupportedOperation(
+      verb,
+      `${FORMATS[target].label} is only sound, with no picture`,
+      'Choose a video format, such as --to mp4.',
+    )
+  }
+  return undefined
+}
+
+/** `--rotate` alone: a PDF's pages turn, as `forge doc.pdf --rotate 90` always did. */
+const onlyRotates = (intent: EditIntent): boolean =>
+  intent.rotate !== undefined &&
+  !intent.trim &&
+  intent.crop === undefined &&
+  intent.resize === undefined &&
+  intent.media === undefined
+
+const isPdf = (source: SourceInfo): boolean => source.kind === 'document' && source.format === 'pdf'
+
 async function runEdit(intent: EditIntent, opts: ExecuteOptions): Promise<RunReport> {
-  const what = intent.crop !== undefined ? 'crop' : intent.resize !== undefined ? 'resize' : 'trim'
-  // Before anything is read: the CLI and MCP both come through here.
-  const refusal = intent.target === undefined ? undefined : editTargetRefusal(intent.target, what)
-  if (refusal) return nothingRan(intent.kind, [{ path: '', error: refusal }])
+  const what =
+    intent.crop !== undefined
+      ? 'crop'
+      : intent.resize !== undefined
+        ? 'resize'
+        : intent.rotate !== undefined && !intent.trim
+          ? 'rotate'
+          : 'trim'
   const resolved = await resolveInputs(intent.inputs, { recursive: intent.recursive })
+  if (
+    onlyRotates(intent) &&
+    resolved.sources.length > 0 &&
+    resolved.sources.every(isPdf) &&
+    resolved.failures.length === 0
+  ) {
+    if (intent.output !== undefined || intent.target !== undefined) {
+      const flag = intent.output !== undefined ? '--output' : '--to'
+      return nothingRan('pageop', [
+        {
+          path: '',
+          error: invalidArguments(
+            `${flag} does not apply to rotating a PDF.`,
+            'Page operations name their own outputs, beside the source. Rename the result afterwards.',
+          ),
+        },
+      ])
+    }
+    return runPageOp(
+      {
+        kind: 'pageop',
+        action: 'rotate',
+        inputs: intent.inputs,
+        rotate: intent.rotate,
+        force: intent.force,
+        debug: intent.debug,
+      },
+      opts,
+    )
+  }
   const images: ImageInfo[] = []
   const media: MediaInfo[] = []
   const refused: InputFailure[] = []
   for (const source of resolved.sources) {
     if (source.kind === 'image' && intent.media === undefined) images.push(source)
-    else if (source.kind === 'media' && !intent.trim) media.push(source)
-    else if (source.kind === 'image') {
+    else if (source.kind === 'media' && !intent.trim) {
+      // Muting, cropping or resizing a sound file would only copy it under a
+      // name that says otherwise.
+      const verb = source.facts?.video ? undefined : pictureVerb(intent)
+      const target = intent.target ?? intent.named
+      const asked = target === undefined ? undefined : mediaTargetRefusal(source, target, intent)
+      if (asked) refused.push({ path: source.path, error: asked })
+      else if (verb === undefined) media.push(source)
+      else {
+        refused.push({
+          path: source.path,
+          error: unsupportedOperation(
+            verb,
+            'it is only sound, with no picture',
+            'Try a video, such as a MOV or MP4.',
+          ),
+        })
+      }
+    } else if (source.kind === 'image') {
       refused.push({
         path: source.path,
         error: unsupportedOperation(
@@ -717,28 +832,42 @@ async function runEdit(intent: EditIntent, opts: ExecuteOptions): Promise<RunRep
           'Try a video or sound file, such as a MOV, MP4 or WAV.',
         ),
       })
+    } else if (what === 'rotate' && isPdf(source)) {
+      refused.push({
+        path: source.path,
+        error: unsupportedOperation(
+          'rotate',
+          'a PDF turns on its own, not with other files or edits',
+          `Rotate it alone: forge ${basename(source.path)} --rotate ${intent.rotate}`,
+        ),
+      })
     } else {
       refused.push({
         path: source.path,
         error: unsupportedOperation(
           what,
-          'it works on images, not documents',
+          what === 'rotate'
+            ? 'it works on images, video and PDFs, not other documents'
+            : 'it works on images, not documents',
           'Try an image such as a JPEG, PNG, WebP or HEIC file.',
         ),
       })
     }
   }
-  // `-o`'s extension: an image edit can only write an image format.
-  const named = intent.target === undefined ? intent.named : undefined
-  const namedRefusal =
-    named === undefined || images.length === 0 ? undefined : editTargetRefusal(named, what)
-  if (namedRefusal) return nothingRan(intent.kind, [{ path: '', error: namedRefusal }])
-  const target = intent.target ?? named
+  // `--to`, or `-o`'s extension: an image edit can only write an image
+  // format. A video's edit is checked by the plan, as a conversion is:
+  // `--crop 1:1 --to mp4` is a video's format and no image's. Before
+  // anything is converted; the CLI and MCP both come through here.
+  const target = intent.target ?? intent.named
+  const refusal =
+    target === undefined || images.length === 0 ? undefined : editTargetRefusal(target, what)
+  if (refusal) return nothingRan(intent.kind, [{ path: '', error: refusal }])
   const mediaJobs = planMediaEdit(media, {
     ...(intent.download ? { download: true } : {}),
     ...(intent.media === undefined ? {} : { media: intent.media }),
     ...(intent.crop === undefined ? {} : { crop: intent.crop }),
     ...(intent.resize === undefined ? {} : { resize: intent.resize }),
+    ...(intent.rotate === undefined ? {} : { rotate: intent.rotate }),
     ...(target === undefined ? {} : { target }),
     ...(intent.output === undefined ? {} : { output: intent.output }),
     roots: resolved.roots,
@@ -747,6 +876,7 @@ async function runEdit(intent: EditIntent, opts: ExecuteOptions): Promise<RunRep
     trim: intent.trim,
     ...(intent.crop === undefined ? {} : { crop: intent.crop }),
     ...(intent.resize === undefined ? {} : { resize: intent.resize }),
+    ...(intent.rotate === undefined ? {} : { rotate: intent.rotate }),
     ...(target === undefined ? {} : { target }),
     ...(intent.output === undefined ? {} : { output: intent.output }),
     roots: resolved.roots,

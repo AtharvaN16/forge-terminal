@@ -33,6 +33,8 @@ import type {
   Warning,
 } from '../core/types.js'
 import { formatBytes } from '../core/units.js'
+import { displayName } from '../utils/display-path.js'
+import { hasAvconvert, hevcWithAlpha } from './avconvert.js'
 import {
   type Ffmpeg,
   findFfmpeg,
@@ -175,6 +177,54 @@ async function sweep(paths: string[]): Promise<void> {
   for (const p of paths) releaseTemp(p)
 }
 
+/**
+ * A compress of a video with alpha into MOV, on a Mac with `avconvert`:
+ * HEVC with alpha, by Apple's encoder (see `avconvert.ts`). Made H.264 it
+ * lost the transparency. Not with a size to fit, which avconvert cannot aim
+ * at, nor with an edit, which it cannot make.
+ */
+export function keepsAlphaByApple(
+  job: Extract<Job, { op: 'convert' }>,
+  facts: MediaFacts,
+  apple: boolean,
+): boolean {
+  const m = job.options.media ?? {}
+  return (
+    apple &&
+    facts.video?.alpha === true &&
+    job.target === 'mov' &&
+    job.options.compress !== undefined &&
+    Object.keys(m).length === 0
+  )
+}
+
+/** What each video encoder is called in a warning. */
+const ENCODER_LABELS: [RegExp, string][] = [
+  [/h264|x264/, 'H.264'],
+  [/hevc|x265/, 'HEVC'],
+  [/^mpeg4$/, 'MPEG-4'],
+  [/vp9/, 'VP9'],
+]
+
+/**
+ * The encoder that lost a video's alpha, as a warning names it, or undefined
+ * when the output keeps it: the stream copied, a pixel format with alpha
+ * (WebM's VP9, ProRes 4444), a format whose pixels are see-through or solid
+ * (GIF), or no picture at all.
+ */
+export function alphaDropped(plan: EncodePlan, target: FormatId): string | undefined {
+  if (FORMATS[target].media === 'sound' || FORMATS[target].hardAlpha) return undefined
+  if (plan.copies.video) return undefined
+  const args = plan.steps.at(-1)?.args ?? []
+  const flag = (name: string) => {
+    const at = args.lastIndexOf(name)
+    return at === -1 ? undefined : args[at + 1]
+  }
+  if (flag('-pix_fmt')?.startsWith('yuva')) return undefined
+  const encoder = flag('-c:v') ?? ''
+  return ENCODER_LABELS.find(([re]) => re.test(encoder))?.[1] ?? FORMATS[target].label
+}
+
 async function run(
   job: Job,
   onPhase: (progress: Progress) => void,
@@ -210,6 +260,7 @@ async function run(
       input: source.path,
       output: temp,
       target: job.target,
+      from: source.format,
       facts,
       options,
       platform,
@@ -272,11 +323,32 @@ async function run(
     passesRun = before + Math.max(0, ...p.steps.map((s) => s.pass?.of ?? 0))
   }
 
+  const byApple = keepsAlphaByApple(job, facts, hasAvconvert())
+  let appleMade = false
+  const encode = async (): Promise<void> => {
+    if (byApple) {
+      try {
+        await hevcWithAlpha(source.path, temp, {
+          signal,
+          onShare: (share) =>
+            onPhase({ phase: 'time', done: share * plan.duration, total: plan.duration }),
+        })
+        appleMade = true
+        return
+      } catch (e) {
+        if (signal?.aborted) throw e
+        // Refused (an odd size, a codec it cannot read): ffmpeg, as before.
+        await rm(temp, { force: true })
+      }
+    }
+    await steps(plan)
+  }
+
   // Held from here: whatever ends Forge mid-encode removes them.
   for (const p of leftovers) holdTemp(p)
   try {
     try {
-      await steps(plan)
+      await encode()
     } catch (e) {
       // Apple's hardware encoder can refuse (an Intel Mac, a size it won't
       // take): the same job in software.
@@ -321,6 +393,17 @@ async function run(
   await sweep(leftovers.slice(1))
 
   const v = facts.video
+  const dropped = v?.alpha && !appleMade ? alphaDropped(plan, job.target) : undefined
+  if (dropped !== undefined) {
+    const name = displayName(source.path)
+    warnings.push({
+      code: 'media-alpha-dropped',
+      message:
+        job.options.media?.targetBytes !== undefined
+          ? `${name} has transparency, and it could not be kept at this size.`
+          : `${name} has transparency, and ${dropped} cannot keep it.`,
+    })
+  }
   // Said only when the picture really changed: evening an odd side is not a change.
   if (plan.fitted && v && (plan.fitted.width < v.width - 2 || plan.fitted.fps < v.fps)) {
     const size = formatBytes(job.options.media?.targetBytes ?? 0)
@@ -348,6 +431,7 @@ export function encodeRefusal(source: SourceInfo, target: FormatId): ForgeError 
       input: source.path,
       output: source.path,
       target,
+      from: source.format,
       facts: source.facts,
       options: { background: '#ffffff', keepMetadata: false },
       platform: process.platform,

@@ -1,5 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
+  animatedCrop,
+  animatedTrim,
   clipboardToolMissing,
   clipboardUnavailable,
   conversionFailed,
@@ -118,6 +120,37 @@ describe('renderError', () => {
   })
 })
 
+describe('a silent video asked for as sound', () => {
+  it('says it has no sound, not only what it is', () => {
+    const video = {
+      kind: 'media',
+      path: '/v/master.mov',
+      format: 'mov',
+      bytes: 1,
+      facts: {
+        duration: 6,
+        video: { codec: 'prores', width: 640, height: 360, fps: 24, rotation: 0, hdr: false },
+      },
+    } as SourceInfo
+    expect(unsupportedTarget(video, 'm4a', ['mp4', 'webm']).detail).toBe(
+      'master.mov is a video with no sound, so there is none to save.',
+    )
+  })
+})
+
+describe('one-picture edits', () => {
+  it('call a GIF animated and a multi-page TIFF a file of pages', () => {
+    expect(animatedCrop('/a/b.gif')).toMatchObject({
+      title: 'Cannot crop an animation',
+      detail: 'b.gif is animated; cropping works on still images.',
+    })
+    expect(animatedTrim('/a/scan.tif', 3)).toMatchObject({
+      title: 'Cannot trim a file of 3 pages',
+      detail: 'scan.tif has 3 pages; trimming works on single images.',
+    })
+  })
+})
+
 describe('refusing to compress', () => {
   const png = {
     kind: 'image' as const,
@@ -142,6 +175,13 @@ describe('refusing to compress', () => {
     const e = unsupportedCompress(png)
     expect(e.detail).toContain('lossless')
     expect(e.detail).toContain('logo.png')
+  })
+
+  it('does not call a HEIC lossless: it cannot be written, so says so and points at JPEG', () => {
+    const e = unsupportedCompress({ ...png, path: '/tmp/IMG_0001.heic', format: 'heic' })
+    expect(e.detail).not.toContain('lossless')
+    expect(e.detail).toContain('cannot write')
+    expect(e.hint).toContain('--to jpeg')
   })
 
   it('does NOT claim a PDF is lossless', () => {
