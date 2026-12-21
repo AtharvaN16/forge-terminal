@@ -285,7 +285,13 @@ export function macDialog(s: Screen, x: number, y: number, w: number, h: number)
   s.fill(x + w, y + 1, 1, h, MAC.ink)
   s.fill(x + 1, y + h, w, 1, MAC.ink)
 }
-export function macButton(s: Screen, x: number, y: number, label: string, isDefault: boolean): number {
+export function macButton(
+  s: Screen,
+  x: number,
+  y: number,
+  label: string,
+  isDefault: boolean,
+): number {
   const w = len(label) + 4
   s.box(x, y, w, 3, isDefault ? 'double' : 'round', MAC.ink, MAC.paper)
   s.put(x + 2, y + 1, label, MAC.ink, MAC.paper, isDefault)
